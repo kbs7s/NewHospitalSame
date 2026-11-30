@@ -1,6 +1,6 @@
 // Each role's departments and their pages — the app's _groupsFor()
 // (app/lib/screens/dashboard_screen.dart), page for page.
-import { s } from './i18n.js';
+import { s, isArabic } from './i18n.js';
 
 const tab = (title, label, ic, selectedIcon, screen, opts = {}) => ({ title, label, icon: ic, selectedIcon, screen, ...opts });
 
@@ -11,6 +11,7 @@ export function groupsFor(user, urgentTasks = 0) {
   const overview = tab(s.tabOverview, s.tabOverview, 'space_dashboard_outlined', 'space_dashboard_rounded', 'overview');
   const surgery = tab(s.tabSurgeryTitle, s.tabSurgery, 'medical_services_outlined', 'medical_services_rounded', 'surgery');
   const floor = tab(s.tabFloorTitle, s.tabFloor, 'bed_outlined', 'bed_rounded', 'floor');
+  const station = tab(isArabic() ? 'محطة التمريض' : 'Nursing station', isArabic() ? 'محطة التمريض' : 'Nursing station', 'local_hospital_outlined', 'local_hospital_rounded', 'nursing', { badge: urgentTasks });
   const patients = tab(s.tabPatientsTitle, s.tabPatients, 'people_outline', 'people_rounded', 'patients');
   const residentPatients = tab(s.inpatients, s.inpatients, 'people_outline', 'people_rounded', 'patients', { params: { inpatientsOnly: true, mode: 'round' } });
   const nursePatients = tab(s.inpatients, s.inpatients, 'people_outline', 'people_rounded', 'patients', { params: { inpatientsOnly: true, mode: 'nurse' } });
@@ -83,8 +84,8 @@ export function groupsFor(user, urgentTasks = 0) {
       ];
     case 'Nurse':
       return [
+        g('floor', s.deptFloor, 'bed_outlined', [on(station, 'tasks'), floor, on(tasks, 'tasks')]),
         g('patients', s.deptPatients, 'people_outline', [on(nursePatients, 'patient_list')]),
-        g('floor', s.deptFloor, 'bed_outlined', [floor, on(tasks, 'tasks')]),
       ];
     case 'RoomManager':
       return [
@@ -116,7 +117,7 @@ export function groupsFor(user, urgentTasks = 0) {
           tab(s.adminTools, s.adminTools, 'handyman_outlined', 'handyman_rounded', 'admin-tools', { push: true }),
         ]),
         patientsG,
-        g('floor', s.deptFloor, 'bed_outlined', [floor, tasks, rooms]),
+        g('floor', s.deptFloor, 'bed_outlined', [floor, station, tasks, rooms]),
         g('clinic', s.deptOperations, 'medical_services_outlined', [surgery, documents]),
         theatreG,
         pharmacyG,

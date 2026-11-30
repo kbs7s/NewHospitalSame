@@ -9,6 +9,7 @@ export const SCREENS = {
   surgery: () => import('./boards.js'),
   floor: () => import('./boards.js'),
   tasks: () => import('./tasks_page.js'),
+  nursing: () => import('./nursing.js'),
   'patient-form': () => import('./patient_form.js'),
   rooms: () => import('./rooms.js'),
   'admin-rooms': () => import('./rooms.js'),

@@ -17,6 +17,15 @@ The Flutter Windows and Android apps are **not** part of this package.
 
 Start with **SETUP_GUIDE.md**.
 
+## Nursing station (the idea of the SHIFAA nursing program)
+
+A new **Nursing station** page, the first page nurses see; Admin finds it in the Floor group. It is built only from what the hospital already records: the patients in hospital and the nursing tasks.
+- **Cards:** patients in hospital, late tasks, tasks due within the hour, and open medicine doses. Tapping a card opens the matching list.
+- **Patients in hospital:** a table of file number, patient (age, sex, operation), floor and room, doctor and admission time, status and alerts, and how many of the patient's tasks are late, due or scheduled. Rows with late tasks are tinted red. Each row has **Details** and **+ Task**. Filters: all, with alerts, with late tasks.
+- **Treatments and follow-up:** every open task, soonest first: due time with "45 min late" or "in 15 min", patient and room, type, details and repeat, status, and **Give / record** (medicines ask given, given late, refused or not given) or **Done**, plus cancel. Filters by type and late; link to refused / not-given doses.
+- **Allergy check:** a medicine task for a patient flagged *Allergy* shows a red warning. **Give** first asks the nurse to confirm they checked the drug against the allergy.
+- **Floor filter and compact table** are remembered on each PC. The page refreshes every 15 seconds, and the "late by" times update every minute.
+
 ## Pharmacy and Billing (laid out as the prescriptions and accounts programs)
 
 **Pharmacy** (the five pages of the prescriptions program):
