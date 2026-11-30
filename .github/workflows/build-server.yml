@@ -1,0 +1,60 @@
+# Builds the Windows server (hospital_server.exe) from backend/, runs the
+# tests first, and packages it with the browser version and the install
+# scripts. Download the zip from the run's "Artifacts".
+name: Build server package
+
+on:
+  push:
+    branches: ["**"]
+    paths: ["backend/**", "web/**", "*.ps1", "*.cmd", "*.md", ".github/workflows/build-server.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: 3.13.3
+      - name: Dependencies
+        working-directory: backend
+        run: dart pub get
+      - name: Analyze
+        working-directory: backend
+        run: dart analyze --fatal-infos
+      - name: Tests
+        working-directory: backend
+        run: dart test --reporter=expanded
+
+  windows-package:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: 3.13.3
+      - name: Build hospital_server.exe
+        working-directory: backend
+        shell: pwsh
+        run: |
+          dart pub get
+          dart compile exe bin/server.dart -o ../build/PatientFlow-Server/hospital_server.exe
+      - name: Package (exe + web + scripts + guides)
+        shell: pwsh
+        run: |
+          $out = 'build/PatientFlow-Server'
+          Copy-Item web "$out/web" -Recurse
+          New-Item -ItemType Directory -Force "$out/tools" | Out-Null
+          Copy-Item tools/* "$out/tools/"
+          Copy-Item Install.cmd, install-server.ps1, uninstall-server.ps1, make-selfsigned-cert.ps1, README.md, SETUP_GUIDE.md, REMOTE_ACCESS.md, RELEASE_NOTES_*.md $out
+          & "$out/hospital_server.exe" --help
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PatientFlow-Server-windows
+          path: build/PatientFlow-Server
+          retention-days: 30

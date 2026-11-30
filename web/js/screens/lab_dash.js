@@ -4,7 +4,7 @@
 // server's lab orders and saved reports.
 import { api } from '../api.js';
 import { isArabic } from '../i18n.js';
-import { h, icon, button, spinner } from '../ui.js';
+import { h, put, icon, button, spinner } from '../ui.js';
 import { kpiGrid, kpi, dashCard, dashTable, dashTag, topBars, appAlert } from '../dash.js';
 import { today } from '../kit.js';
 import { department, rangeFor, labFlagFull, isCritical } from '../lab_model.js';
@@ -69,7 +69,8 @@ export function labDashboard({ tests, requests, on }) {
 
     const flagTone = (f) => (isCritical(f) ? 'surgery' : f === 'H' || f === 'L' || f === 'A' ? 'warning' : 'success');
 
-    host.replaceChildren(
+    // put() skips the nulls (replaceChildren would print "null").
+    put(host,
       critical.length ? appAlert({
         kind: 'error', icon: 'notification_important_rounded',
         title: t(`${critical.length} critical result(s) today`, `${critical.length} نتيجة حرجة اليوم`),

@@ -17,6 +17,22 @@ The Flutter Windows and Android apps are **not** part of this package.
 
 Start with **SETUP_GUIDE.md**.
 
+## Server source (`backend/`)
+
+The server's Dart source is now in `backend/`: 36 route files, the database, and 54 test files with 376 tests.
+- **Version 1.26.0:** the source you sent was 1.25.0. It now has the browser-version part that the 1.26.0 exe had: `lib/utils/web_app.dart` and the `--web-dir` option.
+  - It serves the `web` folder on every path that is not `/api`.
+  - It refuses anything outside that folder and hidden files.
+  - It sends the security headers.
+  - Browsers revalidate each file, so after an update they load the new version without Ctrl+F5.
+- **Tests:** `cd backend && dart pub get && dart test` (Dart 3.13.3). All 376 pass.
+- **Windows exe:** built by GitHub Actions (`.github/workflows/build-server.yml`) on a Windows machine.
+  - It runs the tests first.
+  - It then packages `hospital_server.exe`, `web/`, the install scripts and the guides.
+  - The zip is under the workflow run's **Artifacts**.
+  - To build by hand on a Windows PC with Dart: `cd backend`, `dart pub get`, `dart compile exe bin/server.dart -o hospital_server.exe`.
+- **No hospital data in git:** `backend/.gitignore` keeps databases, backups, PDFs, letter files, logs and certificates out. The archive you sent contained a `hospital.db`, 13 backups, PDFs and a server log; those were **not** added.
+
 ## Nursing station (the idea of the SHIFAA nursing program)
 
 A new **Nursing station** page, the first page nurses see; Admin finds it in the Floor group. It is built only from what the hospital already records: the patients in hospital and the nursing tasks.

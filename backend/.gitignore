@@ -1,0 +1,19 @@
+# Never commit hospital data: databases, backups, printed PDFs, letter
+# attachments, logs, certificates. They hold patient records.
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+backups/
+pdfs/
+files/
+logs/
+*.log
+*.pfx
+*.pem
+*.key
+*.cer
+# Build output
+.dart_tool/
+build/
+*.exe
