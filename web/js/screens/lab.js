@@ -1,0 +1,466 @@
+// The lab program (app/lib/screens/lab_program_screen.dart): five pages in
+// the dark band — the workstation (patient & sample, panels, results with
+// flags and worked-out values, remarks), the A4 report, the test catalog,
+// the archive and the A4 settings.
+import { api } from '../api.js';
+import { s } from '../i18n.js';
+import { h, icon, iconButton, button, dialog, field, toast, fab, emptyState, spinner, confirmDialog } from '../ui.js';
+import { sectionCard } from './patient_detail.js';
+import { dashTag } from '../dash.js';
+import { actionBar, bigButton, chip, today } from '../kit.js';
+import { LAB_DEPARTMENTS, department, byDept, rangeFor, labFlagOf, labProfileOf, labCalculated, labSettings, labRange, labReportRows } from '../lab_model.js';
+import { pickPatient } from '../lab_dialogs.js';
+import { labA4Content, printLabA4 } from '../print/lab.js';
+import { downloadCsv } from '../csv.js';
+
+const newSampleId = () => {
+  const n = new Date();
+  return `LAB-${String(n.getFullYear() % 100).padStart(2, '0')}${String(n.getMonth() + 1).padStart(2, '0')}-${1000 + Math.floor(Math.random() * 9000)}`;
+};
+
+export async function render(el, ctx) {
+  let page = ctx.params?.page || 0;
+  let tests = null;
+  let settings = labSettings({});
+  let requests = [];
+  let loadError = null;
+
+  // The report being typed.
+  const r = { id: null, pid: null, name: '', sample: newSampleId(), age: '', doctor: '', phone: '', notes: '', day: today(), ageUnit: 'Years', gender: 'Male' };
+  const panels = new Set();
+  let values = {};
+  let answering = [];
+  let includeEmpty = false;
+  let busy = false;
+  let error = null;
+  let dept = null;
+  let panelFilter = '';
+
+  const host = h('div');
+  if (ctx.layer) el.append(h('div.sheet-head', iconButton('arrow_back_rounded', { title: s.back || '', onClick: () => ctx.close() }), h('h1', s.labTests)));
+  el.append(host);
+
+  async function load() {
+    try {
+      tests = await api.get('/api/lab/tests', { includeInactive: 'true' });
+      try { settings = labSettings(await api.get('/api/lab/settings')); } catch { /* defaults */ }
+      try { requests = await api.all('/api/lab/orders', { status: 'ordered' }); } catch { /* keep */ }
+      includeEmpty = settings.includeEmpty;
+      loadError = null;
+    } catch (e) { loadError = e.message; }
+    draw();
+  }
+
+  const groupName = (t) => (t.group || '').trim();
+  const groups = () => {
+    const out = new Map();
+    for (const t of byDept(tests || [])) if (t.active) { if (!out.has(groupName(t))) out.set(groupName(t), []); out.get(groupName(t)).push(t); }
+    return out;
+  };
+  const report = () => ({
+    id: r.id, sampleId: r.sample.trim(), pid: r.pid, patientName: r.name.trim(), age: r.age.trim(), ageUnit: r.ageUnit, gender: r.gender,
+    doctor: r.doctor.trim(), phone: r.phone.trim(), day: r.day,
+    panels: [...groups().keys()].filter((g) => panels.has(g)),
+    results: Object.fromEntries(Object.entries(values).filter(([, v]) => String(v).trim()).map(([k, v]) => [k, String(v).trim()])),
+    notes: r.notes.trim(),
+  });
+  const ageText = (x) => (x.age.trim() ? `${x.age.trim()} ${x.ageUnit}` : '');
+
+  function reset() {
+    Object.assign(r, { id: null, pid: null, name: '', sample: newSampleId(), age: '', doctor: '', phone: '', notes: '', day: today(), ageUnit: 'Years', gender: 'Male' });
+    answering = []; panels.clear(); values = {}; error = null;
+  }
+  function open(rep) {
+    reset();
+    Object.assign(r, { id: rep.id, pid: rep.pid, name: rep.patientName, sample: rep.sampleId, age: rep.age, ageUnit: rep.ageUnit, gender: rep.gender, doctor: rep.doctor, phone: rep.phone, notes: rep.notes, day: rep.day || today() });
+    rep.panels.forEach((p) => panels.add(p));
+    values = { ...rep.results };
+    page = 0;
+    draw();
+  }
+  const testFor = (o) => (tests || []).find((t) => (o.code != null && t.code === o.code) || t.name === o.testName);
+  function useRequest(orders) {
+    const o = orders[0];
+    reset();
+    r.pid = o.pid; r.name = o.patientName || o.pid;
+    r.age = orders.map((x) => x.patientAge).find(Boolean) || '';
+    r.doctor = orders.map((x) => x.patientDoctor).find(Boolean) || '';
+    r.gender = labProfileOf(orders.map((x) => x.patientSex).find(Boolean), r.age);
+    answering = orders;
+    for (const x of orders) { const t = testFor(x); if (t) panels.add(groupName(t)); }
+    draw();
+  }
+  function changed() {
+    const byCode = {};
+    for (const t of tests || []) if (t.code && values[t.id] != null) byCode[t.code] = values[t.id];
+    const calc = labCalculated(byCode);
+    for (const t of tests || []) {
+      const v = t.code ? calc[t.code] : null;
+      if (v != null && values[t.id] !== v) {
+        values[t.id] = v;
+        const inp = host.querySelector(`[data-test="${t.id}"]`);
+        if (inp && inp.value !== v) inp.value = v;
+      }
+    }
+    refreshFlags();
+  }
+  const flagOf = (t) => labFlagOf(values[t.id] || '', rangeFor(r.gender, t), t.refText);
+
+  async function save() {
+    if (!r.name.trim()) { error = s.labNameRequired; draw(); return false; }
+    busy = true; error = null; draw();
+    try {
+      const rep = report();
+      const saved = rep.id == null ? await api.post('/api/lab/reports', rep) : await api.put(`/api/lab/reports/${rep.id}`, rep);
+      r.id = saved.id;
+      const answered = [];
+      for (const o of answering) {
+        const t = testFor(o);
+        const v = t ? String(values[t.id] || '').trim() : '';
+        if (!v) continue;
+        try { await api.post(`/api/lab/orders/${o.id}/result`, { value: v, abnormal: false, notes: r.notes.trim() || null, profile: r.gender }); answered.push(o.id); } catch { /* keep */ }
+      }
+      answering = answering.filter((o) => !answered.includes(o.id));
+      toast(s.labReportSaved, 'success');
+      load();
+      return true;
+    } catch (e) { error = s.couldNotSave(e.message); return false; } finally { busy = false; draw(); }
+  }
+
+  const requestsByPatient = () => {
+    const out = new Map();
+    for (const o of requests) { if (!out.has(o.pid)) out.set(o.pid, []); out.get(o.pid).push(o); }
+    return out;
+  };
+
+  // ---------------------------------------------------------------- pages
+  function draw() {
+    const tabs = [
+      [s.labWorkstation, 'science_outlined', requestsByPatient().size],
+      [s.labPrintA4, 'description_outlined', 0],
+      [s.labTabCatalog, 'checklist_rounded', 0],
+      [s.labTabArchive, 'inventory_2_outlined', 0],
+      [s.labA4Settings, 'print_outlined', 0],
+    ];
+    const band = h('div.band.inner-band', h('div.band-tabs', tabs.map(([label, ic, n], i) => h(`button.band-tab${page === i ? '.on' : ''}`, { type: 'button', onclick: () => { page = i; if (i <= 1) load(); else draw(); } }, icon(ic), h('span', label), n > 0 ? h('span.count', n) : null))));
+    let body;
+    if (tests == null) body = loadError ? h('div.empty', s.couldNotLoad(loadError)) : spinner();
+    else body = [workstation, a4Page, catalogPage, archivePage, settingsPage][page]();
+    host.replaceChildren(band, body);
+  }
+
+  let refreshFlags = () => {};
+
+  function workstation() {
+    const g = groups();
+    const inp = (key, label, { width = 220, dir, onInput, suffix } = {}) => {
+      const i = h('input.box.dense', { type: 'text', dir });
+      i.value = r[key];
+      i.addEventListener('input', () => { r[key] = i.value; if (onInput) onInput(); });
+      return h('label.ph-field', { style: { width: `${width}px` } }, h('span', label), suffix ? h('div', { style: { display: 'flex', gap: '4px' } }, i, suffix) : i);
+    };
+    const ageUnit = h('select.box.dense', null, ['Years', 'Months', 'Days'].map((u) => h('option', { value: u }, s.labAgeUnit(u))));
+    ageUnit.value = r.ageUnit;
+    const ageChanged = () => {
+      const n = Number(r.age.trim().replace(',', '.'));
+      if (r.age.trim() && !Number.isNaN(n) && (r.ageUnit !== 'Years' || (n > 0 && n < 12))) { r.gender = 'Child'; genderSel.value = 'Child'; refreshFlags(); }
+    };
+    ageUnit.onchange = () => { r.ageUnit = ageUnit.value; ageChanged(); };
+    const genderSel = h('select.box.dense', null, ['Male', 'Female', 'Child'].map((x) => h('option', { value: x }, s.labProfile(x))));
+    genderSel.value = r.gender;
+    genderSel.onchange = () => { r.gender = genderSel.value; draw(); };
+    const day = h('input.box.dense', { type: 'date', dir: 'ltr' });
+    day.value = r.day;
+    day.onchange = () => { r.day = day.value || today(); };
+
+    const statusPill = h('span.badge.tone-success', { style: { padding: '6px 12px', fontWeight: 800 } }, r.id == null ? s.labUnsaved : s.labReportNo(r.id));
+    const bar = actionBar([
+      statusPill,
+      button(s.labNewReport, { kind: 'outlined', icon: 'restart_alt_rounded', disabled: busy, onClick: () => { reset(); draw(); } }),
+      bigButton(s.labSaveReport, 'save_outlined', { color: 'var(--save)', disabled: busy, onClick: save }),
+      bigButton(s.labPreviewPrint, 'print_rounded', { filled: false, color: 'var(--print)', onClick: () => { page = 1; draw(); } }),
+    ]);
+
+    const patient = sectionCard({
+      title: s.labPatientSample, icon: 'person_outline_rounded', accent: '#0369A1',
+      trailing: button(s.labPickPatient, { kind: 'text', icon: 'person_search_outlined', small: true, onClick: async () => {
+        const p = await pickPatient();
+        if (!p) return;
+        Object.assign(r, { pid: p.pid, name: p.pName || p.pid, age: p.pAge || '', ageUnit: 'Years', doctor: p.doctorName || '', phone: p.phone || '', gender: labProfileOf(p.pSex, p.pAge) });
+        draw();
+      } }),
+      children: [
+        h('div.ph-row',
+          inp('name', `${s.patientName} *`, { width: 300, onInput: () => { if (r.pid && !answering.length) r.pid = null; } }),
+          inp('sample', s.labSampleId, { dir: 'ltr', suffix: iconButton('qr_code_2_rounded', { title: s.labNewSampleId, size: 18, onClick: () => { r.sample = newSampleId(); draw(); } }) }),
+          h('label.ph-field', { style: { width: '170px' } }, h('span', s.labCollectionDate), day),
+          h('label.ph-field', { style: { width: '250px' } }, h('span', s.age), h('div', { style: { display: 'flex', gap: '8px' } },
+            (() => { const a = h('input.box.dense', { type: 'text', inputMode: 'numeric' }); a.value = r.age; a.addEventListener('input', () => { r.age = a.value; ageChanged(); }); return a; })(),
+            h('div.select-wrap', { style: { width: '130px', flex: 'none' } }, ageUnit, icon('expand_more', 20)))),
+          h('label.ph-field', { style: { width: '200px' } }, h('span', s.labGenderRange), h('div.select-wrap', genderSel, icon('expand_more', 20))),
+          inp('doctor', s.labReferredBy),
+          inp('phone', s.phone, { width: 180, dir: 'ltr' })),
+        r.pid ? h('div.muted', { style: { fontSize: '12px', marginTop: '8px' } }, s.labLinkedPatient(r.pid)) : null,
+      ],
+    });
+
+    const q = panelFilter.trim().toLowerCase();
+    const visible = [...g.entries()].filter(([name, list]) => (dept == null || department(list[0]) === dept)
+      && (!q || name.toLowerCase().includes(q) || list.some((t) => t.name.toLowerCase().includes(q) || (t.code || '').toLowerCase().includes(q))));
+    const filter = h('label.search-box', icon('search_rounded', 18), h('input', { type: 'text', placeholder: s.labFilterPanels, value: panelFilter }));
+    filter.querySelector('input').addEventListener('input', (e) => { panelFilter = e.target.value; const pos = e.target.selectionStart; draw(); const n = host.querySelector('.lab-panel-filter input'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } });
+    filter.classList.add('lab-panel-filter');
+    const panelList = sectionCard({
+      title: s.labSelectPanels, icon: 'checklist_rounded',
+      trailing: h('div', { style: { display: 'flex' } },
+        button(s.filterAll, { kind: 'text', small: true, onClick: () => { visible.forEach(([n]) => panels.add(n)); draw(); } }),
+        button(s.clear, { kind: 'text', small: true, onClick: () => { panels.clear(); draw(); } })),
+      children: [
+        filter,
+        h('div.chips', { style: { margin: '8px 0' } }, chip(s.filterAll, dept == null, () => { dept = null; draw(); }),
+          LAB_DEPARTMENTS.map((d) => chip(s.labDeptLabel(d), dept === d, () => { dept = dept === d ? null : d; draw(); }))),
+        g.size ? null : h('div.muted', s.labNoCatalog),
+        visible.map(([name, list], i) => [
+          i === 0 || department(visible[i - 1][1][0]) !== department(list[0]) ? h('div', { style: { fontWeight: 800, color: 'var(--brand)', fontSize: '12.5px', margin: '6px 0' } }, s.labDeptLabel(department(list[0]))) : null,
+          h(`label.panel-row${panels.has(name) ? '.on' : ''}`,
+            (() => { const cb = h('input', { type: 'checkbox' }); cb.checked = panels.has(name); cb.onchange = () => { if (cb.checked) panels.add(name); else panels.delete(name); draw(); }; return cb; })(),
+            h('div', { style: { flex: 1, minWidth: 0 } },
+              h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px' } }, h('b.ellipsis', { style: { flex: 1 } }, name || s.labGeneralPanel), dashTag(String(list.length), 'brand')),
+              h('div.ellipsis', { style: { fontSize: '11px', color: 'var(--text-muted)' } }, list.map((t) => (t.code || t.name).toUpperCase()).join(', ')))),
+        ]),
+      ],
+    });
+
+    const reqs = requestsByPatient();
+    const requestList = reqs.size ? sectionCard({
+      title: `${s.labRequests} (${reqs.size})`, icon: 'assignment_outlined', accent: 'var(--warning)',
+      children: [...reqs.entries()].map(([pid, list]) => h(`button.req-item${answering.length && answering[0].pid === pid ? '.on' : ''}`, { type: 'button', onclick: () => useRequest(list) },
+        h('div', { style: { flex: 1, textAlign: 'start' } }, h('b', list[0].patientName || pid), h('div.muted', { style: { fontSize: '12.5px' } }, list.map((o) => o.testName).join('، '))),
+        list.some((o) => o.priority === 'urgent') ? dashTag(s.urgent, 'surgery') : null)),
+    }) : null;
+
+    const counters = h('div.card', { style: { padding: '14px', display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' } });
+    refreshFlags = () => {
+      const flags = [...g.entries()].filter(([n]) => panels.has(n)).flatMap(([, list]) => list.map(flagOf));
+      const count = (f) => flags.filter(f).length;
+      counters.replaceChildren(h('b', { style: { marginInlineEnd: '8px' } }, s.labResultEntryTitle),
+        dashTag(`${s.labLow}: ${count((x) => x === 'L')}`, 'save'), dashTag(`${s.labNormal}: ${count((x) => x === 'N')}`, 'success'), dashTag(`${s.labHigh}: ${count((x) => x === 'H' || x === 'A')}`, 'surgery'));
+      host.querySelectorAll('[data-flag]').forEach((cell) => {
+        const t = (tests || []).find((x) => String(x.id) === cell.dataset.flag);
+        if (t) setFlag(cell, flagOf(t));
+      });
+    };
+    const setFlag = (cell, f) => {
+      cell.className = 'lab-flag' + (f && f !== 'N' ? ' bad' : '');
+      cell.textContent = !f ? '–' : f === 'N' ? '✓' : f;
+      cell.style.color = !f ? 'var(--text-faint)' : f === 'N' ? 'var(--success)' : 'var(--surgery)';
+    };
+
+    const row = (t) => {
+      const rg = rangeFor(r.gender, t);
+      let input;
+      if ((t.options || []).length) {
+        input = h('select.box.dense', null, h('option', { value: '' }, ''), t.options.map((x) => h('option', { value: x }, x)));
+        input.value = t.options.includes(values[t.id]) ? values[t.id] : '';
+        input.onchange = () => { values[t.id] = input.value; changed(); };
+      } else {
+        input = h('input.box.dense', { type: 'text', dir: 'ltr', placeholder: t.calculated ? s.labAuto : '…', dataset: { test: t.id }, style: t.calculated ? { background: 'color-mix(in srgb, #0369A1 7%, var(--surface))' } : null });
+        input.value = values[t.id] || '';
+        input.addEventListener('input', () => { values[t.id] = input.value; changed(); });
+      }
+      const flagCell = h('span', { dataset: { flag: t.id } });
+      setFlag(flagCell, flagOf(t));
+      return h('div.lab-row',
+        h('div', h('b', { style: { fontSize: '13.5px' } }, t.name), t.calculated ? h('div.faint', { style: { fontSize: '11px' } }, s.labWorkedOut) : null),
+        input,
+        h('span.muted.ellipsis', { style: { fontSize: '12px' } }, t.unit || ''),
+        flagCell,
+        h('span.muted', { dir: 'ltr', style: { fontSize: '12px', fontWeight: 600, textAlign: 'end' } }, labRange(rg.low, rg.high, t.refText === 'Blood Type' ? null : t.refText)));
+    };
+    const selected = [...g.entries()].filter(([n]) => panels.has(n));
+    const entry = selected.length ? selected.map(([name, list]) => sectionCard({ title: name || s.labGeneralPanel, icon: 'science_outlined', accent: '#0369A1', children: list.map(row) }))
+      : h('div', { style: { height: '260px' } }, emptyState('vaccines_outlined', s.labNoPanelsSelected));
+    const notes = h('textarea.box', { rows: 3, placeholder: s.labRemarksHint });
+    notes.value = r.notes;
+    notes.addEventListener('input', () => { r.notes = notes.value; });
+    const remarks = sectionCard({
+      title: s.labRemarks, icon: 'comment_outlined',
+      children: [
+        h('div.chips', { style: { marginBottom: '8px' } }, settings.remarks.map((x) => h('button.chip', { type: 'button', style: { fontSize: '12px' }, onclick: () => { r.notes = r.notes.trim() ? `${r.notes}\n${x}` : x; notes.value = r.notes; } }, `+ ${x}`))),
+        notes,
+      ],
+    });
+    const view = h('div.page-pad', { style: { paddingBottom: '96px' } },
+      bar, error ? h('div', { style: { color: 'var(--surgery)' } }, error) : null, patient,
+      h('div.lab-cols', h('div.lab-side', requestList, panelList), h('div.lab-main', counters, entry, remarks)));
+    setTimeout(refreshFlags, 0);
+    return view;
+  }
+
+  function a4Page() {
+    const rep = report();
+    const st = labSettings({ ...settings.raw, includeEmpty });
+    const inc = h('input', { type: 'checkbox' });
+    inc.checked = includeEmpty;
+    inc.onchange = () => { includeEmpty = inc.checked; draw(); };
+    const args = () => ({
+      patientName: rep.patientName || '—', pid: rep.pid || '', age: ageText(rep) || null, profile: rep.gender, doctor: rep.doctor || null,
+      sampleId: rep.sampleId || null, date: new Date(rep.day ? `${rep.day}T${new Date().toTimeString().slice(0, 5)}` : Date.now()), orders: labReportRows(rep, tests), settings: st, remarks: rep.notes,
+    });
+    const toolbar = h('div.card', { style: { padding: '12px', display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center' } },
+      button(s.labBackToEntry, { kind: 'outlined', icon: 'arrow_back_rounded', onClick: () => { page = 0; draw(); } }),
+      h('label.check-row', inc, h('span', s.labIncludeEmpty)),
+      bigButton(s.labSaveReport, 'save_outlined', { color: 'var(--save)', disabled: busy, onClick: save }),
+      bigButton(s.printLabel || s.print || 'Print', 'print_rounded', { color: 'var(--print)', onClick: () => printLabA4(args()) }),
+      error ? h('span', { style: { color: 'var(--surgery)' } }, error) : null);
+    if (!rep.panels.length && !Object.keys(rep.results).length) return h('div.page-pad', toolbar, emptyState('description_outlined', s.labNoPanelsSelected));
+    const c = labA4Content(args());
+    const sheet = h('div.a4-sheet', { dir: 'ltr', style: { padding: c.margin.map((m) => `${m}mm`).join(' ') } }, c.watermark, h('div', { style: { position: 'relative' } }, c.content));
+    return h('div.page-pad', toolbar, h('div.a4-scroll', sheet));
+  }
+
+  function catalogPage() {
+    const list = tests;
+    const n = (v) => (v == null ? '' : String(v));
+    async function edit(t) {
+      const fs = {
+        name: field(s.name, { value: t?.name || '' }), group: field(s.labGroup, { value: t?.group || '' }), code: field(s.labCode, { value: t?.code || '', placeholder: 'hgb' }),
+        unit: field(s.unit, { value: t?.unit || '', placeholder: 'mg/dL' }), low: field(s.normalLow, { value: n(t?.refLow) }), high: field(s.normalHigh, { value: n(t?.refHigh) }),
+        lowF: field(s.labFemaleRange, { value: n(t?.refLowF) }), highF: field(s.normalHigh, { value: n(t?.refHighF) }),
+        lowC: field(s.labChildRange, { value: n(t?.refLowC) }), highC: field(s.normalHigh, { value: n(t?.refHighC) }),
+        text: field(s.normalText, { value: t?.refText || '', placeholder: s.normalTextHint }), options: field(s.labOptions, { value: (t?.options || []).join(' | '), placeholder: 'Negative | Positive' }),
+      };
+      const deptSel = h('select', null, LAB_DEPARTMENTS.map((d) => h('option', { value: d }, s.labDeptLabel(d))));
+      deptSel.value = t ? department(t) : 'Chemistry';
+      const calc = h('input', { type: 'checkbox' }); calc.checked = !!t?.calculated;
+      const active = h('input', { type: 'checkbox' }); active.checked = t ? t.active : true;
+      const ok = await dialog({
+        title: t ? s.editLabTest : s.addLabTest,
+        content: () => h('div', { style: { display: 'flex', flexDirection: 'column', gap: '10px', paddingTop: '6px' } },
+          fs.name, h('label.field.field-select', deptSel, h('span.field-label', s.labDept), h('span.field-caret', icon('expand_more', 20))),
+          h('div.pair', { style: { gridTemplateColumns: '2fr 1fr' } }, fs.group, fs.code), fs.unit, h('div.pair', fs.low, fs.high), h('div.pair', fs.lowF, fs.highF), h('div.pair', fs.lowC, fs.highC),
+          fs.text, fs.options, h('label.check-row', calc, h('span', s.labCalculated)), t ? h('label.check-row', active, h('span', s.showInList)) : null),
+        actions: (close) => [button(s.cancel, { kind: 'text', onClick: () => close(false) }), button(s.save, { onClick: () => close(true) })],
+      });
+      if (!ok) return;
+      const d = (x) => { const v = Number(x.input.value.trim().replace(',', '.')); return x.input.value.trim() === '' || Number.isNaN(v) ? null : v; };
+      const body = {
+        name: fs.name.input.value.trim(), unit: fs.unit.input.value.trim() || null, refLow: d(fs.low), refHigh: d(fs.high), refText: fs.text.input.value.trim() || null,
+        ...(t ? { active: active.checked } : {}),
+        code: fs.code.input.value.trim(), group: fs.group.input.value.trim(), refLowF: d(fs.lowF), refHighF: d(fs.highF), refLowC: d(fs.lowC), refHighC: d(fs.highC),
+        options: fs.options.input.value.split('|').map((x) => x.trim()).filter(Boolean), calculated: calc.checked, dept: deptSel.value,
+      };
+      try { t ? await api.put(`/api/lab/tests/${t.id}`, body) : await api.post('/api/lab/tests', body); await load(); } catch (e) { toast(s.couldNotSave(e.message), 'error'); }
+    }
+    const exportCsv = () => {
+      const head = ['code', 'name', 'dept', 'group', 'unit', 'refLow', 'refHigh', 'refLowF', 'refHighF', 'refLowC', 'refHighC', 'refText', 'options', 'calculated'];
+      downloadCsv('lab-tests', head, list.map((t) => [t.code, t.name, department(t), t.group, t.unit, t.refLow, t.refHigh, t.refLowF, t.refHighF, t.refLowC, t.refHighC, t.refText, (t.options || []).join(' | '), t.calculated ? 1 : 0]));
+    };
+    const tools = h('div.chips', { style: { gap: '8px' } },
+      button(s.labAddCatalog, { kind: 'outlined', icon: 'playlist_add_rounded', small: true, onClick: async () => {
+        if (!(await confirmDialog(s.labAddCatalog, s.labAddCatalogBody || ''))) return;
+        try { const res = await api.post('/api/lab/tests/catalog', {}); toast(s.labCatalogAdded ? s.labCatalogAdded(res.added || 0) : String(res.added || 0), 'success'); load(); } catch (e) { toast(s.actionFailed(e.message), 'error'); }
+      } }),
+      button(s.labExport, { kind: 'outlined', icon: 'file_download_outlined', small: true, disabled: !list.length, onClick: exportCsv }),
+      button(s.labA4Settings, { kind: 'outlined', icon: 'tune_rounded', small: true, onClick: () => { page = 4; draw(); } }));
+    return h('div', { style: { maxWidth: '760px', margin: '0 auto', padding: '12px 12px 96px' } }, tools,
+      !list.length ? emptyState('biotech_outlined', s.noLabTests, s.noLabTestsHint) : h('div', { style: { marginTop: '12px' } }, list.map((t) => h('div.card.list-tile', { style: { cursor: 'pointer', marginBottom: '8px' }, onclick: () => edit(t) },
+        icon('biotech_outlined', 24, t.active ? 'var(--brand)' : 'var(--text-faint)'),
+        h('div', { style: { flex: 1, minWidth: 0 } }, h('b', { style: { color: t.active ? 'var(--text)' : 'var(--text-muted)' } }, t.name),
+          h('div.muted', { style: { fontSize: '13px' } }, [s.labDeptLabel(department(t)), t.group, labRange(t.refLow, t.refHigh, t.refText),
+            t.refLowF != null || t.refHighF != null ? `${s.labProfile('Female')} ${labRange(t.refLowF, t.refHighF)}` : null,
+            t.refLowC != null || t.refHighC != null ? `${s.labProfile('Child')} ${labRange(t.refLowC, t.refHighC)}` : null,
+            t.unit, t.active ? null : s.inactive].filter(Boolean).join('  ·  ')))))),
+      fab(s.addLabTest, 'add_rounded', () => edit()));
+  }
+
+  function archivePage() {
+    const wrap = h('div.page-pad');
+    let rows = null;
+    let q = '';
+    let day = null;
+    const loadRows = async () => {
+      try { rows = await api.get('/api/lab/reports', { q: q || null, day }); } catch (e) { rows = []; toast(s.couldNotLoad(e.message), 'error'); }
+      paint();
+    };
+    const printRep = (rep) => printLabA4({
+      patientName: rep.patientName || '—', pid: rep.pid || '', age: ageText(rep) || null, profile: rep.gender, doctor: rep.doctor || null,
+      sampleId: rep.sampleId || null, date: new Date(rep.day || Date.now()), orders: labReportRows(rep, tests), settings, remarks: rep.notes,
+    });
+    const del = async (rep) => {
+      if (!(await confirmDialog(s.labDeleteReportQ, `${rep.patientName} · ${rep.sampleId}`, { ok: s.delete, danger: true }))) return;
+      try { await api.del(`/api/lab/reports/${rep.id}`); loadRows(); } catch (e) { toast(s.actionFailed(e.message), 'error'); }
+    };
+    const search = h('label.search-box', { style: { flex: '0 1 420px' } }, icon('search_rounded', 18), h('input', { type: 'text', placeholder: s.labArchiveSearch }));
+    search.querySelector('input').addEventListener('keydown', (e) => { if (e.key === 'Enter') { q = e.target.value.trim(); loadRows(); } });
+    const dayIn = h('input.box.dense', { type: 'date', style: { width: '170px' } });
+    dayIn.onchange = () => { day = dayIn.value || null; loadRows(); };
+    function paint() {
+      wrap.replaceChildren(sectionCard({
+        title: rows == null ? s.labTabArchive : `${s.labTabArchive} (${rows.length})`, icon: 'inventory_2_outlined',
+        children: [
+          h('div.chips', { style: { gap: '10px', alignItems: 'center' } }, search, dayIn, iconButton('refresh_rounded', { title: s.search, onClick: loadRows })),
+          h('div', { style: { marginTop: '12px' } }, rows == null ? spinner() : !rows.length ? h('div', { style: { height: '240px' } }, emptyState('inventory_2_outlined', s.labArchiveEmpty))
+            : rows.map((rep) => h('div.archive-row',
+              h('b', { dir: 'ltr', style: { width: '130px', color: 'var(--brand)', fontSize: '12.5px' } }, rep.sampleId || '—'),
+              h('div', { style: { flex: 3, minWidth: 0 } }, h('b', rep.patientName), h('div.muted', { style: { fontSize: '12px' } }, [ageText(rep), s.labProfile(rep.gender), rep.doctor].filter(Boolean).join(' · '))),
+              h('span.muted', { dir: 'ltr', style: { width: '100px' } }, rep.day),
+              h('div.muted.ellipsis', { style: { flex: 3, fontSize: '12px' } }, rep.panels.map((p) => p || s.labGeneralPanel).join('، ')),
+              button(s.openLabel, { kind: 'text', small: true, onClick: () => open(rep) }),
+              iconButton('print_outlined', { title: s.printLabel, onClick: () => printRep(rep) }),
+              iconButton('delete_outline_rounded', { title: s.delete, onClick: () => del(rep) })))),
+        ],
+      }));
+    }
+    paint();
+    loadRows();
+    return wrap;
+  }
+
+  function settingsPage() {
+    const st = { ...settings.raw };
+    const admin = true;
+    const texts = ['labName', 'labNameAr', 'subtitle', 'address', 'phone', 'director', 'directorTitle', 'tech', 'techTitle', 'footerNote'];
+    const view = h('div.page-pad', { style: { maxWidth: '900px' } });
+    const f = (k, label, { width = 300, lines } = {}) => {
+      const val = k === 'footerNote' ? settings.footerNote : k === 'remarks' ? settings.remarks.join('\n') : ['letterheadMm', 'marginTop', 'marginBottom', 'marginSide'].includes(k) ? String(settings[k]) : (st[k] || '');
+      const fl = field(label, { value: val, multiline: !!lines, rows: lines });
+      fl.input.addEventListener('input', () => { st[k] = fl.input.value; });
+      return h('div', { style: { width: `${width}px`, maxWidth: '100%' } }, fl);
+    };
+    const paint = () => {
+      const S = labSettings(st);
+      const seg = (opts, cur, on) => h('div.segmented', opts.map(([v, label]) => h(`button.seg${cur === v ? '.on' : ''}`, { type: 'button', onclick: () => on(v) }, label)));
+      const sw = (k, label) => { const cb = h('input', { type: 'checkbox' }); cb.checked = S[k]; cb.onchange = () => { st[k] = cb.checked; }; return h('label.switch-row', h('span', label), h('span.switch', cb, h('span.switch-track'))); };
+      const slider = h('input', { type: 'range', min: 0.8, max: 1.3, step: 0.05, value: S.fontScale, style: { flex: 1 } });
+      const scaleLabel = h('span', `${s.labFontScale}: ${Math.round(S.fontScale * 100)}%`);
+      slider.oninput = () => { st.fontScale = Number(slider.value); scaleLabel.textContent = `${s.labFontScale}: ${Math.round(st.fontScale * 100)}%`; };
+      view.replaceChildren(
+        sectionCard({ title: s.labReportHeader, icon: 'title_rounded', children: [
+          seg([[false, s.labHeaderDigital], [true, s.labHeaderPreprinted]], S.letterhead, (v) => { st.headerMode = v ? 'letterhead' : 'digital'; paint(); }),
+          h('div.chips', { style: { marginTop: '12px', gap: '10px' } }, S.letterhead ? f('letterheadMm', s.labTopSpaceMm, { width: 200 }) : [f('labName', s.labNameEn), f('labNameAr', s.labNameAr), f('subtitle', s.labSubtitle), f('address', s.address), f('phone', s.phone)]),
+        ] }),
+        sectionCard({ title: s.labLayout, icon: 'straighten_rounded', children: [
+          h('div.chips', { style: { gap: '10px' } }, f('marginTop', s.labMarginTop, { width: 160 }), f('marginBottom', s.labMarginBottom, { width: 160 }), f('marginSide', s.labMarginSide, { width: 160 })),
+          h('div', { style: { display: 'flex', alignItems: 'center', gap: '12px', margin: '12px 0' } }, scaleLabel, slider),
+          seg([['compact', s.labDensity('compact')], ['normal', s.labDensity('normal')], ['relaxed', s.labDensity('relaxed')]], S.rowDensity, (v) => { st.rowDensity = v; paint(); }),
+          sw('showGraph', s.labShowGraph), sw('showFlags', s.labShowFlags), sw('includeEmpty', s.labIncludeEmpty),
+        ] }),
+        sectionCard({ title: s.labSignatories, icon: 'draw_outlined', children: [h('div.chips', { style: { gap: '10px' } }, f('tech', s.labTechName), f('techTitle', s.labTechTitle), f('director', s.labDirectorName), f('directorTitle', s.labDirectorTitle), f('footerNote', s.labFooterNote, { width: 620 }))] }),
+        sectionCard({ title: s.labQuickRemarks, icon: 'comment_outlined', children: [f('remarks', s.labQuickRemarksHint, { width: 620, lines: 5 })] }),
+        admin ? h('div', button(s.save, { icon: 'save_outlined', onClick: async () => {
+          const out = { ...st };
+          for (const k of ['letterheadMm', 'marginTop', 'marginBottom', 'marginSide']) if (out[k] != null) out[k] = Number(out[k]) || labSettings({})[k];
+          out.headerMode = out.headerMode === 'letterhead' ? 'letterhead' : 'digital';
+          if (typeof out.remarks === 'string') out.remarks = out.remarks.split('\n').map((x) => x.trim()).filter(Boolean);
+          for (const k of texts) if (out[k] != null) out[k] = String(out[k]).trim();
+          try { settings = labSettings(await api.put('/api/lab/settings', out)); toast(s.saved, 'success'); } catch (e) { toast(s.couldNotSave(e.message), 'error'); }
+        } })) : null);
+    };
+    paint();
+    return view;
+  }
+
+  draw();
+  await load();
+}
