@@ -17,6 +17,19 @@ The Flutter Windows and Android apps are **not** part of this package.
 
 Start with **SETUP_GUIDE.md**.
 
+## Letters department (laid out as the official letters program)
+
+The Letters department (Writer and Admin) is one workspace with the HTML letters program's five tabs. It uses the same letters, numbers, settings and templates on the server as before.
+
+- **Dashboard:** server status, the writer on duty and the next number; cards for today's letters, this month (against last month), the whole archive, and reports and confirmations; a "start a letter" grid of the five kinds plus incoming letters and a new template; unanswered and draft notices; the latest letters with their actions.
+- **Write a letter:** the kind pills, ready texts, **Clear form**, **Save draft**, **Save to archive** and **Save and print A4** on top. The form ("Details: …") sits beside the live A4 preview, which has a **Full A4 preview** button. The numbering, required fields and duplicate-number check are unchanged.
+- **A4 preview & print:** the letter at full size, with zoom (fit, 100%, smaller and bigger), margin guides, preprinted paper and QR. **Print test page** prints millimetre rulers and the line where text starts on preprinted paper, to set the printer up.
+- **Archive:** search, outgoing / incoming / drafts, kind, from–to dates; a table of number, date, kind, patient/subject, recipient and writer, with open, A4 preview, print, edit and copy; export to Excel (CSV); register an incoming letter.
+- **Settings & templates:** sub-tabs for general (next number, print options), hospital & letterhead, signature & footer, letter templates, and import (the HTML program's backup, and the old Access program).
+- **Templates with fields** (the HTML program's custom document types): write `{{Field name}}` where a value goes and `[[male|female]]` for wording that follows the patient's sex. Picking such a template in the editor shows an input for each field and writes the letter text from them. The values are kept with the letter.
+
+Not included: the HTML program's drag-and-drop template designer (positions, colours and fonts of each element), because the server keeps only its own letterhead settings and has nowhere to store designs.
+
 ## Lab department upgrade (from the BioMed LIS design)
 
 The lab screen takes the BioMed LIS file's clinical features, built on the server's existing lab data (tests, requests, reports, settings), so nothing changes on the server.

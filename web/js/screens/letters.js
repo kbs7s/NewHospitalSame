@@ -2,7 +2,7 @@
 // letter with the live A4 preview, registering an incoming letter, and one
 // letter with its scans, versions and history.
 import { api } from '../api.js';
-import { s, fmtDate, fmtDateTime } from '../i18n.js';
+import { s, fmtDate, fmtDateTime, isArabic } from '../i18n.js';
 import { h, put, icon, iconButton, button, dialog, toast, fab, emptyState, spinner, confirmDialog } from '../ui.js';
 import { state, can } from '../state.js';
 import { sectionCard, statusBadge } from './patient_detail.js';
@@ -16,6 +16,21 @@ import {
   letterTone, letterStatusText, letterTile, printedDate, loadLetterSettings, printChoices, pickPatientForLetter,
 } from '../letters.js';
 
+const tr = (en, ar) => (isArabic() ? ar : en);
+
+// ---- Templates with fields (the HTML program's custom document types):
+// {{Field name}} becomes an input; [[male|female]] follows the patient's sex.
+export const templateFields = (body) => [...new Set([...String(body || '').matchAll(/\{\{\s*([^{}]+?)\s*\}\}/g)].map((m) => m[1]))];
+export const templateUsesSex = (body) => /\[\[[^\[\]|]*\|[^\[\]]*\]\]/.test(String(body || ''));
+export function templateText(body, values, female) {
+  return String(body || '')
+    .replace(/\[\[([^\[\]|]*)\|([^\[\]]*)\]\]/g, (_, m, f) => (female ? f : m))
+    .replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (_, k) => {
+      const v = String(values[k] ?? '').trim();
+      return /^\d{4}-\d{2}-\d{2}$/.test(v) ? letterDate(v) : v || '(   )';
+    });
+}
+const tplKind = (label) => (/تاريخ|date/i.test(label) ? 'date' : /وقت|ساعة|time/i.test(label) ? 'time' : 'text');
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const head = (ctx, title, actions) => (ctx.layer ? h('div.sheet-head', iconButton('arrow_back_rounded', { title: s.back || '', onClick: () => ctx.close() }), h('h1', title), actions ? h('div.head-actions', actions) : null) : null);
 
@@ -221,7 +236,10 @@ function incomingPage(el, ctx) {
 }
 
 // ------------------------------------------------------------ outgoing
-function outgoingPage(el, ctx) {
+export function outgoingPage(el, ctx) {
+  // ctx.embed (the letters workspace): no page head, the toolbar on top, and
+  // after saving the letter stays in the workspace (embed.saved).
+  const embed = ctx.embed || null;
   const e = ctx.params.existing || null;
   const r = ctx.params.replyTo || null;
   const src = e || ctx.params.copyOf || null;
@@ -242,6 +260,10 @@ function outgoingPage(el, ctx) {
   }
   let patient = ctx.params.patient || (src?.pid ? { pid: src.pid, pName: src.patientName } : r?.pid ? { pid: r.pid, pName: r.patientName } : null);
   let bodyEdited = !!(src && src.body);
+  // A template with fields in use (free letters): its text, name and values.
+  let tpl = src?.fields?.tplBody ? { name: src.fields.tplName || '', body: src.fields.tplBody } : null;
+  const tplVals = {};
+  for (const [k, x] of Object.entries(src?.fields || {})) if (k.startsWith('tpl:')) tplVals[k.slice(4)] = x;
   let busy = false;
   let checkRequired = false;
   let settings = {};
@@ -255,6 +277,12 @@ function outgoingPage(el, ctx) {
       else if (String(field[fd.key] || '').trim()) out[fd.key] = String(field[fd.key]).trim();
     }
     if (isTable(type) && v.body.trim()) out.diagnosis = v.body.trim();
+    for (const k of Object.keys(out)) if (k.startsWith('tpl:') || k === 'tplBody' || k === 'tplName') delete out[k];
+    if (type === 'free' && tpl) {
+      out.tplName = tpl.name; out.tplBody = tpl.body;
+      if (templateUsesSex(tpl.body)) out.patientSex = sex.patientSex;
+      for (const k of templateFields(tpl.body)) if (String(tplVals[k] ?? '').trim()) out[`tpl:${k}`] = String(tplVals[k]).trim();
+    }
     if (v.cc.trim()) out.cc = v.cc.trim(); else delete out.cc;
     if (v.att.trim()) out.att = v.att.trim(); else delete out.att;
     return out;
@@ -270,7 +298,10 @@ function outgoingPage(el, ctx) {
     if (p.doctorName && !field.doctor) field.doctor = p.doctorName;
   };
   if (ctx.params.patient) fillFromPatient(ctx.params.patient);
-  const refill = () => { if (type !== 'free') v.body = letterBody(type, v.patientName, fieldValues()); };
+  const refill = () => {
+    if (type !== 'free') v.body = letterBody(type, v.patientName, fieldValues());
+    else if (tpl) v.body = templateText(tpl.body, tplVals, sex.patientSex === 'F');
+  };
   if (!bodyEdited) refill();
   const values = () => ({
     language, letterType: type, fields: fieldValues(), patientName: v.patientName.trim(), correspondent: v.to.trim(), subject: v.subject.trim(), body: v.body.trim(),
@@ -313,10 +344,23 @@ function outgoingPage(el, ctx) {
       if (saved.status === 'draft') saved = letter = await api.post(`/api/letters/${saved.id}/issue`, {});
       printLetter(saved, settings, printChoices);
       toast(s.documentIssued(saved.number || ''), 'success');
+      if (embed) { embed.saved(saved); return; }
       const onClose = ctx.params.onClose;
       ctx.params.onClose = null;
       ctx.close();
       ctx.openScreen('letter', { id: saved.id, onClose });
+    });
+  }
+  // Save to the archive (issued, with its number) without printing.
+  async function saveArchive() {
+    checkRequired = true;
+    if (missing()) { draw(); return; }
+    await run(async () => {
+      let saved = await saveIssued();
+      if (!saved) return;
+      if (saved.status === 'draft') saved = letter = await api.post(`/api/letters/${saved.id}/issue`, {});
+      toast(s.documentIssued(saved.number || ''), 'success');
+      if (embed) embed.saved(saved);
     });
   }
   async function saveDraft() {
@@ -346,8 +390,15 @@ function outgoingPage(el, ctx) {
     if (!chosen) return;
     if (type !== 'free') setType('free');
     if (chosen.subject && (!v.subject.trim() || v.subject.trim() === (DEFAULT_SUBJECTS[type] || ''))) v.subject = chosen.subject;
-    v.body = chosen.body;
-    bodyEdited = true;
+    if (templateFields(chosen.body).length || templateUsesSex(chosen.body)) {
+      tpl = { name: chosen.name, body: chosen.body };
+      bodyEdited = false;
+      refill();
+    } else {
+      tpl = null;
+      v.body = chosen.body;
+      bodyEdited = true;
+    }
     draw();
     toast(s.letterTemplateInserted, 'success');
   }
@@ -362,6 +413,7 @@ function outgoingPage(el, ctx) {
     const oldDefault = DEFAULT_SUBJECTS[type] || '';
     if (!v.subject.trim() || v.subject.trim() === oldDefault) v.subject = DEFAULT_SUBJECTS[t] || '';
     type = t;
+    if (t !== 'free') tpl = null;
     if (!touchedSex.has('doctorSex')) sex.doctorSex = t === 'birth' ? 'F' : 'M';
     if (!bodyEdited) refill();
     draw();
@@ -399,12 +451,35 @@ function outgoingPage(el, ctx) {
     const pg = letterPreviewPage(draftLetter(), settings, { ...printChoices, qr: printChoices.qr ?? settings.qrDefault ?? false });
     put(previewHost, previewOf(pg));
   }
+  if (embed) embed.register({ draft: () => draftLetter(), settings: () => settings, saveArchive: () => saveArchive(), saveAndPrint: () => saveAndPrint(), isIssued: () => editingIssued() });
   function refreshButtons() {
+    if (embed) return drawEmbedBar();
     const draftBtn = editingIssued() ? null : button(s.saveDraft, { kind: 'text', onClick: saveDraft });
     const printBtn = button(s.saveAndPrint, { icon: 'print_outlined', onClick: saveAndPrint });
     [draftBtn, printBtn].forEach((b) => { if (b) b.disabled = busy; });
     put(buttonsHost, iconButton('visibility_outlined', { title: s.preview, onClick: () => previewHost.scrollIntoView({ behavior: 'smooth' }) }), draftBtn, printBtn);
   }
+  // ---- The workspace's toolbar: the letter types, a template, clear, save.
+  const embedBar = h('div.ltr-editbar');
+  function drawEmbedBar() {
+    if (!embed) return;
+    const pills = h('div.ltr-type-pills', LETTER_TYPES.map((x) => h(`button.ltr-pill${type === x ? '.on' : ''}`, { type: 'button', disabled: editingIssued() && x !== type, onclick: () => setType(x) }, icon(typeIcon(x), 17), h('span', s.letterTypeLabel(x)))));
+    const tplBtn = button(s.letterTemplates, { kind: 'outlined', icon: 'auto_awesome_outlined', small: true, onClick: openTemplates });
+    const clearBtn = button(tr('Clear form', 'تفريغ النموذج'), { kind: 'outlined', icon: 'cleaning_services_outlined', small: true, onClick: async () => {
+      if ((v.body.trim() || v.to.trim()) && !(await confirmDialog(tr('Clear form', 'تفريغ النموذج'), tr('What you typed in this letter will be cleared.', 'سيتم مسح البيانات المكتوبة في هذا الكتاب.'), { ok: tr('Clear', 'تفريغ'), danger: true }))) return;
+      embed.reset(type);
+    } });
+    const draftBtn = editingIssued() ? null : button(s.saveDraft, { kind: 'text', onClick: saveDraft });
+    const archiveBtn = button(editingIssued() ? s.save : tr('Save to archive', 'حفظ في الأرشيف'), { kind: 'save', icon: 'save_outlined', onClick: saveArchive });
+    const printBtn = button(tr('Save and print A4', 'حفظ وطباعة A4'), { icon: 'print_outlined', onClick: saveAndPrint });
+    [draftBtn, archiveBtn, printBtn].forEach((b) => { if (b) b.disabled = busy; });
+    put(embedBar, h('div.card.ltr-toolbar',
+      h('div.ltr-toolbar-row', pills),
+      h('div.ltr-toolbar-row',
+        editingIssued() ? h('span.badge.tone-warning', `${s.editLetter} ${letter?.number || ''}`) : null,
+        tplBtn, clearBtn, h('span', { style: { flex: 1 } }), draftBtn, archiveBtn, printBtn)));
+  }
+
   function drawToolbar() {
     const qr = printChoices.qr ?? settings.qrDefault ?? false;
     const size = printChoices.fontSize ?? settings.fontSize ?? 16;
@@ -481,9 +556,9 @@ function outgoingPage(el, ctx) {
     const form = h('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px' } },
       editingIssued() ? h('div.muted', s.editLetterHint) : null,
       reply ? h('b', { style: { color: 'var(--brand)' } }, `${s.inReplyTo}: ${reply.number || ''} — ${reply.subject || ''}`) : null,
-      sectionCard({ title: s.letterChooseType, icon: 'layers_outlined', children: h('div.chips', LETTER_TYPES.map((t) => chip(s.letterTypeLabel(t), type === t, () => setType(t), typeIcon(t)))) }),
+      embed ? null : sectionCard({ title: s.letterChooseType, icon: 'layers_outlined', children: h('div.chips', LETTER_TYPES.map((t) => chip(s.letterTypeLabel(t), type === t, () => setType(t), typeIcon(t)))) }),
       sectionCard({
-        title: s.letterSectionHeader, icon: 'tag_rounded', trailing: h('span.faint', { style: { fontSize: '11.5px' } }, s.letterAutoNumber),
+        title: embed ? `${tr('Details', 'بيانات')}: ${s.letterTypeLabel(type)}` : s.letterSectionHeader, icon: embed ? typeIcon(type) : 'tag_rounded', trailing: h('span.faint', { style: { fontSize: '11.5px' } }, s.letterAutoNumber),
         children: [
           h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '12px' } },
             h('div', { style: { width: '140px' } }, text('number', s.letterNumberField, { readOnly: editingIssued(), dir: 'ltr' })),
@@ -496,6 +571,28 @@ function outgoingPage(el, ctx) {
           patientChip(patient, { onPick: async () => { const p = await pickPatientForLetter(); if (p) { patient = p; fillFromPatient(p); if (!bodyEdited) refill(); draw(); } }, onClear: patient ? () => { patient = null; draw(); } : null }),
         ],
       }),
+      type === 'free' && tpl ? (() => {
+        const labels = templateFields(tpl.body);
+        const input = (k) => {
+          const kind = tplKind(k);
+          const i = h('input', { type: kind, placeholder: ' ' });
+          i.value = tplVals[k] || '';
+          i.addEventListener('input', () => { tplVals[k] = i.value; if (!bodyEdited) { refill(); const b = el.querySelector('[data-body]'); if (b) b.value = v.body; } refreshPreview(); });
+          return h('label.field', i, h('span.field-label', k));
+        };
+        const sexSeg = templateUsesSex(tpl.body) ? (() => {
+          const seg = h('div.segmented');
+          const drawSeg = () => put(seg, ...[['M', s.male], ['F', s.female]].map(([val, l]) => h(`button.seg${sex.patientSex === val ? '.on' : ''}`, { type: 'button', onclick: () => { sex.patientSex = val; drawSeg(); if (!bodyEdited) { refill(); const b = el.querySelector('[data-body]'); if (b) b.value = v.body; } refreshPreview(); } }, l)));
+          drawSeg();
+          return h('div', h('div.muted', { style: { fontSize: '13px', marginBottom: '6px' } }, s.letterFieldLabel('patientSex')), seg);
+        })() : null;
+        return sectionCard({
+          title: `${tr('Template', 'النموذج')}: ${tpl.name}`, icon: 'auto_awesome_outlined',
+          trailing: button(tr('Stop using it', 'إلغاء النموذج'), { kind: 'text', small: true, onClick: () => { tpl = null; draw(); } }),
+          children: [h('div.acc-grid', { style: { '--w': '240px' } }, sexSeg, labels.map(input)),
+            h('div.faint', { style: { fontSize: '12px', marginTop: '6px' } }, tr('The letter text fills in from these fields; you can still edit it below.', 'يتم إنشاء نص الكتاب تلقائياً من هذه الحقول، ويمكنك تعديله يدوياً أدناه.'))],
+        });
+      })() : null,
       type !== 'free' ? sectionCard({
         title: s.letterSectionDetails(s.letterTypeLabel(type)), icon: 'person_outline_rounded', trailing: h('span', { style: { color: 'var(--brand)', fontSize: '11.5px', fontWeight: 700 } }, s.letterSmartText),
         children: [text('patientName', type === 'birth' ? s.letterMotherName : s.letterPatientName), h('div', { style: { height: '12px' } }), h('div.acc-grid', { style: { '--w': '240px' } }, fields.map(fieldWidget))],
@@ -504,7 +601,7 @@ function outgoingPage(el, ctx) {
         title: s.letterSectionBody, icon: 'notes_rounded',
         children: [
           h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '4px' } },
-            type !== 'free' && !isTable(type) ? button(s.refillText, { kind: 'text', icon: 'autorenew_rounded', small: true, onClick: async () => {
+            (type !== 'free' || tpl) && !isTable(type) ? button(s.refillText, { kind: 'text', icon: 'autorenew_rounded', small: true, onClick: async () => {
               if (bodyEdited && v.body.trim() && !(await confirmDialog('', s.refillConfirm, { ok: s.replace }))) return;
               bodyEdited = false; refill(); draw();
             } }) : null,
@@ -526,6 +623,18 @@ function outgoingPage(el, ctx) {
           text('signTitle', s.documentField('signatoryTitle')), text('signName', s.documentField('signatoryName')), text('notes', s.letterNotes, { multiline: true, rows: 2 }))),
       h('div.faint', { style: { fontSize: '11.5px' } }, s.letterShortcuts));
     const wide = window.innerWidth >= 1100;
+    if (embed) {
+      // The file's layout: the form, and beside it the live A4 preview card.
+      const previewCard = h('div.card.ltr-live',
+        h('div.ltr-live-head', icon('visibility_outlined', 18, 'var(--brand)'), h('b', tr('Live preview while you type', 'المعاينة المباشرة أثناء الكتابة')), h('span', { style: { flex: 1 } }),
+          button(tr('Full A4 preview', 'تكبير ومعاينة A4 كاملة'), { small: true, icon: 'open_in_full_rounded', onClick: () => embed.openPreview() })),
+        toolbarHost, h('div.ltr-live-paper', previewHost));
+      put(el, embedBar, h(`div.ltr-editor${wide ? '.wide' : ''}`, h('div.ltr-editor-form', form), h('div.ltr-editor-preview', previewCard)));
+      drawToolbar();
+      refreshButtons();
+      refreshPreview();
+      return;
+    }
     put(el, head(ctx, editingIssued() ? s.editLetter : r ? s.replyToLetter : s.newOutgoing, buttonsHost),
       wide ? h('div', { style: { display: 'flex', alignItems: 'flex-start', minHeight: 0 } },
         h('div', { style: { width: `${Math.min(820, Math.max(600, window.innerWidth * 0.44))}px`, padding: '16px', flex: 'none' } }, form),
@@ -536,7 +645,7 @@ function outgoingPage(el, ctx) {
     refreshPreview();
   }
   const onKey = (ev) => {
-    if (!ev.ctrlKey) return;
+    if (!ev.ctrlKey || !el.isConnected) return;
     const k = ev.key.toLowerCase();
     if (k === 's') { ev.preventDefault(); if (!busy) (editingIssued() ? saveAndPrint() : saveDraft()); }
     if (k === 'p') { ev.preventDefault(); if (!busy) saveAndPrint(); }
@@ -623,6 +732,9 @@ function viewPage(el, ctx) {
           (l.replies || []).map((x) => row(s.answeredBy, `${x.number || ''} — ${x.subject || ''}`)),
           !l.pid ? row(s.letterPatientName, l.patientName) : null,
           (LETTER_FORMS[l.letterType] || []).map((fd) => row(s.letterFieldLabel(fd.key), fd.kind === 'sex' ? (l.fields?.[fd.key] ? s.sexLabel(l.fields[fd.key]) : null) : fd.kind === 'date' ? (l.fields?.[fd.key] ? letterDate(l.fields[fd.key]) : null) : l.fields?.[fd.key])),
+          // A letter written from a template with fields: its name and values.
+          l.fields?.tplName ? row(tr('Template', 'النموذج'), l.fields.tplName) : null,
+          Object.entries(l.fields || {}).filter(([k]) => k.startsWith('tpl:')).map(([k, x]) => row(k.slice(4), /^\d{4}-\d{2}-\d{2}$/.test(String(x)) ? letterDate(x) : x)),
           row(s.letterBody, l.body), !incoming ? row(s.writer, l.writerName) : null,
           row(s.documentField('signatoryName'), [l.signatoryName, l.signatoryTitle].filter(Boolean).join(' — ')), row(s.letterNotes, l.notes),
           l.issuedAt ? row(s.documentStatus('issued'), `${fmtDateTime(l.issuedAt)} ${s.byUser(l.issuedBy || '')}`) : null,

@@ -44,7 +44,6 @@ export function groupsFor(user, urgentTasks = 0) {
   ];
   const accounts = tab(s.accounts, s.accounts, 'calculate_outlined', 'calculate_rounded', 'accounts', { ownFab: true, feature: 'accounts' });
   const accInvoices = tab(s.accInvoicesTitle, s.tabInvoices, 'receipt_long_outlined', 'receipt_long_rounded', 'acc-invoices', { ownFab: true, feature: 'accounts' });
-  const letters = tab(s.letters, s.letters, 'mail_outline_rounded', 'mail_rounded', 'letters', { ownFab: true, feature: 'letters' });
   const licenses = tab(s.licRegister, s.licTab, 'event_repeat_outlined', 'event_repeat_rounded', 'licenses', { ownFab: true, feature: 'letters' });
   const lettersHome = tab(s.lettersHomeTitle, s.dashHome, 'space_dashboard_outlined', 'space_dashboard_rounded', 'letters-home', { ownFab: true, feature: 'letters', lettersHome: true });
   const insHome = tab(s.healthInsurance, s.tabOverview, 'health_and_safety_outlined', 'health_and_safety_rounded', 'ins-home', { ownFab: true, feature: 'insurance' });
@@ -108,7 +107,7 @@ export function groupsFor(user, urgentTasks = 0) {
     case 'Insurance':
       return [g('insurance', s.healthInsurance, 'health_and_safety_outlined', [insHome, ...insTabs]), patientsG];
     case 'Writer':
-      return [g('letters', s.letters, 'mail_outline_rounded', [lettersHome, letters, licenses])];
+      return [g('letters', s.letters, 'mail_outline_rounded', [lettersHome, licenses])];
     case 'Admin':
       return [
         g('admin', s.deptAdmin, 'admin_panel_settings_outlined', [
@@ -126,7 +125,7 @@ export function groupsFor(user, urgentTasks = 0) {
         bloodG,
         g('billing', s.deptBilling, 'point_of_sale_outlined', billingTabs),
         g('accounts', s.accounts, 'calculate_outlined', [accounts, accInvoices]),
-        g('letters', s.letters, 'mail_outline_rounded', [lettersHome, letters, licenses]),
+        g('letters', s.letters, 'mail_outline_rounded', [lettersHome, licenses]),
         g('insurance', s.healthInsurance, 'health_and_safety_outlined', [insHome, ...insTabs.slice(1)]),
       ];
     default:

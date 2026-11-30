@@ -7,7 +7,9 @@ import { h, put, icon, iconButton, button, toast, spinner } from '../ui.js';
 import { sectionCard } from './patient_detail.js';
 import { LETTER_TYPES, clearLetterSettings, letterSettings } from '../letters.js';
 
-const head = (ctx, title) => h('div.sheet-head', iconButton('arrow_back_rounded', { title: s.back || '', onClick: () => ctx.close() }), h('h1', title));
+// In the letters workspace (ctx.embed) there is no page head, and
+// ctx.params.section shows one group: general | org | sign.
+const head = (ctx, title) => (ctx.embed ? null : h('div.sheet-head', iconButton('arrow_back_rounded', { title: s.back || '', onClick: () => ctx.close() }), h('h1', title)));
 const pad = (...kids) => h('div', { style: { maxWidth: '760px', margin: '0 auto', padding: '20px', width: '100%', display: 'flex', flexDirection: 'column', gap: '12px' } }, kids);
 
 export function render(el, ctx) {
@@ -96,18 +98,20 @@ function settingsPage(el, ctx) {
     if (error) return put(el, head(ctx, s.letterSettingsTitle), h('div.empty', { style: { color: 'var(--surgery)' } }, s.couldNotLoad(error)));
     if (!st) return put(el, head(ctx, s.letterSettingsTitle), spinner());
     const saveBtn = Object.assign(button(s.save, { icon: 'check_rounded', onClick: save }), { disabled: busy });
+    const section = ctx.params.section || null;
+    const show = (name) => !section || section === name;
     put(el, head(ctx, s.letterSettingsTitle), printOnly ? pad(printCard(), h('div', saveBtn)) : pad(
-      h('div.muted', s.letterSettingsHint),
-      sectionCard({ title: s.letterheadTitle, icon: 'title_rounded', children: h('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px' } },
+      section ? null : h('div.muted', s.letterSettingsHint),
+      show('general') ? sectionCard({ title: s.nextLetterNumber, icon: 'numbers_rounded', children: text('next', s.nextLetterNumber, { numeric: true }) }) : null,
+      show('general') ? printCard() : null,
+      !show('org') ? null : sectionCard({ title: s.letterheadTitle, icon: 'title_rounded', children: h('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px' } },
         text('top', s.letterTopLine), text('org', s.letterOrg, { hint: s.letterOrgHint }), text('dept', s.letterDept), text('contact', s.letterContact, { multiline: true }),
         imageRow('logo-image', s.letterLogo, st.logoImageMime, st.logoImageBase64, () => api.del('/api/settings/letters/logo-image')),
         imageRow('header-image', s.letterHeaderImage, st.headerImageMime, st.headerImageBase64, () => api.del('/api/settings/letters/header-image')),
         imageRow('stamp-image', s.letterStamp, st.stampImageMime, st.stampImageBase64, () => api.del('/api/settings/letters/stamp-image'))) }),
-      sectionCard({ title: s.signature, icon: 'draw_outlined', children: h('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px' } }, text('closing', s.letterClosingField), [0, 1, 2].map((i) => text(`l${i}`, s.signatureLine(i + 1)))) }),
-      sectionCard({ title: s.footerImage, icon: 'image_outlined', children: h('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px' } }, text('slogan', s.sloganLabel),
+      !show('sign') ? null : sectionCard({ title: s.signature, icon: 'draw_outlined', children: h('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px' } }, text('closing', s.letterClosingField), [0, 1, 2].map((i) => text(`l${i}`, s.signatureLine(i + 1)))) }),
+      !show('sign') ? null : sectionCard({ title: s.footerImage, icon: 'image_outlined', children: h('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px' } }, text('slogan', s.sloganLabel),
         imageRow('footer-image', '', st.footerImageMime, st.footerImageBase64, () => api.del('/api/settings/letters/footer-image'))) }),
-      printCard(),
-      sectionCard({ title: s.nextLetterNumber, icon: 'numbers_rounded', children: text('next', s.nextLetterNumber, { numeric: true }) }),
       h('div', saveBtn)));
   }
   draw();
