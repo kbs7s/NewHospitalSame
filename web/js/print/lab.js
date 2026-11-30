@@ -8,7 +8,7 @@ import * as H from './house.js';
 import { printFlow, PAPER } from './engine.js';
 import { orderRangeFor } from '../lab_model.js';
 
-const FLAG = { H: H.WARN, L: '#1D4ED8', A: H.MONEY };
+const FLAG = { H: H.WARN, L: '#1D4ED8', A: H.MONEY, LL: '#B91C1C', HH: '#B91C1C' };
 
 export function labA4Content({ patientName, pid, age, profile, doctor, sampleId, date, orders, settings, remarks = '' }) {
   const st = settings;

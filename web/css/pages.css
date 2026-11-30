@@ -98,10 +98,21 @@
 .panel-row { display: flex; align-items: center; gap: 10px; padding: 6px 10px; margin-bottom: 6px; border-radius: var(--r-sm); border: 1px solid var(--border); background: var(--surface); cursor: pointer; }
 .panel-row.on { background: var(--brand-soft); border-color: var(--brand); }
 .panel-row input, .check-row input { width: 18px; height: 18px; accent-color: var(--brand); flex: none; }
-.lab-row { display: grid; grid-template-columns: 5fr 3fr 70px 34px 110px; gap: 8px; align-items: center; padding: 4px 0; }
-@media (max-width: 559px) { .lab-row { grid-template-columns: 1fr 70px 34px; } .lab-row > :first-child { grid-column: 1 / -1; } .lab-row > :last-child { display: none; } }
+.lab-row { display: grid; grid-template-columns: 5fr 3fr 70px 38px 84px 110px; gap: 8px; align-items: center; padding: 4px 0; }
+.lab-row.lab-head { font-size: 11.5px; font-weight: 800; color: var(--text-muted); border-bottom: 1px solid var(--divider); padding-bottom: 6px; margin-bottom: 2px; }
+@media (max-width: 559px) { .lab-row { grid-template-columns: 1fr 70px 38px; } .lab-row > :first-child { grid-column: 1 / -1; } .lab-row > :nth-child(5), .lab-row > :last-child { display: none; } .lab-row.lab-head { display: none; } }
 .lab-flag { text-align: center; font-weight: 800; border-radius: 6px; padding: 2px 0; }
 .lab-flag.bad { background: var(--surgery-tint); }
+/* Critical (panic) values: solid red, pulsing, as the BioMed LIS badges. */
+.lab-flag.crit { background: var(--surgery); animation: lab-pulse 1.8s infinite; }
+@keyframes lab-pulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--surgery) 45%, transparent); } 50% { box-shadow: 0 0 0 5px transparent; } }
+@media (prefers-reduced-motion: reduce) { .lab-flag.crit { animation: none; } }
+.lab-prev { font-size: 12px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lab-prev.big { color: var(--warning); font-weight: 700; }
+.lab-crit-banner { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--r-md, 12px); border: 1px solid var(--surgery); background: var(--surgery-tint); color: var(--text); }
+.lab-crit-banner > .mi { color: var(--surgery); }
+.lab-crit-banner.done { border-color: var(--success); background: color-mix(in srgb, var(--success) 10%, var(--surface)); }
+.lab-crit-banner.done > .mi { color: var(--success); }
 .req-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 4px; border: 0; border-bottom: 1px solid var(--divider); background: none; cursor: pointer; }
 .req-item.on { background: var(--brand-tint); }
 .check-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; cursor: pointer; }

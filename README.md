@@ -17,6 +17,21 @@ The Flutter Windows and Android apps are **not** part of this package.
 
 Start with **SETUP_GUIDE.md**.
 
+## Lab department upgrade (from the BioMed LIS design)
+
+The lab screen takes the BioMed LIS file's clinical features, built on the server's existing lab data (tests, requests, reports, settings), so nothing changes on the server.
+
+- **Dashboard** (the lab's first page): patients and tests waiting, urgent requests, reports today, median turnaround, abnormal and critical results today, results by department, the last 7 days, and the waiting list with a **Start** button.
+- **Critical (panic) values:** results at or beyond a test's critical limit are flagged **LL / HH** in red. A banner lists them, and **Record call** asks who was told and confirms the read-back. The call is then written into the report's remarks, so it is saved and printed. Saving with an unreported critical result asks first. The limits come from the BioMed list (`web/js/lab_std.js`), matched by test code, and are used only when the test's unit is the same.
+- **More worked-out tests:** VLDL, A/G ratio, absolute neutrophils, BUN (urea in mg/dL), eGFR (CKD-EPI 2021, adults, creatinine in mg/dL). LDL (Friedewald) is no longer calculated when triglycerides are 400 mg/dL or more, because the formula is not valid there.
+- **Previous result and delta check:** each test shows the patient's last value. A change of 50% or more is marked ⚠.
+- **Results over time:** a chart of any test across the patient's reports, with the normal range shaded and abnormal or critical points coloured. Open it from the workstation, the archive or the dashboard.
+- **Tube labels:** 50 × 25 mm labels with a Code 128 barcode of the sample ID, the patient and the date.
+- **Standard tests:** the catalog's **Add standard tests** adds the BioMed tests the catalog doesn't have yet, with ranges for men, women and children. The catalog also shows each test's critical limits.
+- The A4 report prints LL / HH in red.
+
+Not included, because the server has nowhere to keep their data (it accepts only its own fields): microbiology culture/sensitivity, quality control (Westgard), analyzer import, reagent inventory, and a separate verify-then-release step. They need changes to the server program, and so its source code.
+
 ## Changes in this package (security and browser-only fixes on top of 1.26.0)
 
 **Installer**

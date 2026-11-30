@@ -8,10 +8,22 @@ import { h, icon, iconButton, button, dialog, field, toast, fab, emptyState, spi
 import { sectionCard } from './patient_detail.js';
 import { dashTag } from '../dash.js';
 import { actionBar, bigButton, chip, today } from '../kit.js';
-import { LAB_DEPARTMENTS, department, byDept, rangeFor, labFlagOf, labProfileOf, labCalculated, labSettings, labRange, labReportRows } from '../lab_model.js';
+import { LAB_DEPARTMENTS, department, byDept, rangeFor, labProfileOf, labCalculated, labSettings, labRange, labReportRows, labFlagFull, labCriticalOf, isCritical } from '../lab_model.js';
+import { LAB_STANDARD } from '../lab_std.js';
+import { isArabic } from '../i18n.js';
+import { state } from '../state.js';
+import { labDashboard } from './lab_dash.js';
+import { openTrend, patientReports, previousValues, deltaPercent } from './lab_trend.js';
+import { printLabLabel } from '../print/lab_label.js';
 import { pickPatient } from '../lab_dialogs.js';
 import { labA4Content, printLabA4 } from '../print/lab.js';
 import { downloadCsv } from '../csv.js';
+
+const tr = (en, ar) => (isArabic() ? ar : en);
+/** "Critical ≤2.8 / ≥6.2", the numbers isolated so they read left to right in Arabic too. */
+const critText = (c) => `${tr('Critical', 'حرجة')} \u2066${[c.low != null ? `≤${c.low}` : null, c.high != null ? `≥${c.high}` : null].filter(Boolean).join(' / ')}\u2069`;
+// Pages: 0 workstation, 1 A4, 2 catalog, 3 archive, 4 A4 settings, 5 dashboard.
+const DASHBOARD = 5;
 
 const newSampleId = () => {
   const n = new Date();
@@ -19,7 +31,7 @@ const newSampleId = () => {
 };
 
 export async function render(el, ctx) {
-  let page = ctx.params?.page || 0;
+  let page = ctx.params?.page ?? DASHBOARD;
   let tests = null;
   let settings = labSettings({});
   let requests = [];
@@ -35,6 +47,22 @@ export async function render(el, ctx) {
   let error = null;
   let dept = null;
   let panelFilter = '';
+  // The patient's earlier results (delta check): {testId: {value, day}}.
+  let previous = {};
+  let nameTimer;
+  let historyFor = null;
+  async function loadHistory() {
+    const key = `${r.pid || ''}|${r.pid ? '' : r.name.trim()}`;
+    if (!r.pid && !r.name.trim()) { previous = {}; historyFor = null; return; }
+    if (key === historyFor) return;
+    historyFor = key;
+    try {
+      const reps = await patientReports({ pid: r.pid, name: r.name.trim() });
+      if (historyFor !== key) return;
+      previous = previousValues(reps.filter((x) => r.id == null || x.id !== r.id), r.id);
+    } catch { previous = {}; }
+    if (page === 0) draw();
+  }
 
   const host = h('div');
   if (ctx.layer) el.append(h('div.sheet-head', iconButton('arrow_back_rounded', { title: s.back || '', onClick: () => ctx.close() }), h('h1', s.labTests)));
@@ -68,7 +96,7 @@ export async function render(el, ctx) {
 
   function reset() {
     Object.assign(r, { id: null, pid: null, name: '', sample: newSampleId(), age: '', doctor: '', phone: '', notes: '', day: today(), ageUnit: 'Years', gender: 'Male' });
-    answering = []; panels.clear(); values = {}; error = null;
+    answering = []; panels.clear(); values = {}; error = null; previous = {}; historyFor = null;
   }
   function open(rep) {
     reset();
@@ -77,6 +105,7 @@ export async function render(el, ctx) {
     values = { ...rep.results };
     page = 0;
     draw();
+    loadHistory();
   }
   const testFor = (o) => (tests || []).find((t) => (o.code != null && t.code === o.code) || t.name === o.testName);
   function useRequest(orders) {
@@ -88,12 +117,17 @@ export async function render(el, ctx) {
     r.gender = labProfileOf(orders.map((x) => x.patientSex).find(Boolean), r.age);
     answering = orders;
     for (const x of orders) { const t = testFor(x); if (t) panels.add(groupName(t)); }
+    page = 0;
     draw();
+    loadHistory();
   }
   function changed() {
     const byCode = {};
     for (const t of tests || []) if (t.code && values[t.id] != null) byCode[t.code] = values[t.id];
-    const calc = labCalculated(byCode);
+    const units = {};
+    for (const t of tests || []) if (t.code) units[t.code] = t.unit || '';
+    const ageN = Number(String(r.age).trim().replace(',', '.'));
+    const calc = labCalculated(byCode, { sex: r.gender, ageYears: r.ageUnit === 'Years' && !Number.isNaN(ageN) ? ageN : null, units });
     for (const t of tests || []) {
       const v = t.code ? calc[t.code] : null;
       if (v != null && values[t.id] !== v) {
@@ -104,10 +138,13 @@ export async function render(el, ctx) {
     }
     refreshFlags();
   }
-  const flagOf = (t) => labFlagOf(values[t.id] || '', rangeFor(r.gender, t), t.refText);
+  const flagOf = (t) => labFlagFull(t, values[t.id] || '', rangeFor(r.gender, t));
 
   async function save() {
     if (!r.name.trim()) { error = s.labNameRequired; draw(); return false; }
+    const unreported = (tests || []).filter((t) => panels.has(groupName(t)) && isCritical(flagOf(t)) && !r.notes.includes(`CRITICAL ${t.name} ${values[t.id]}`));
+    if (unreported.length && !(await confirmDialog(tr('Critical results not reported', 'نتائج حرجة لم يُبلَّغ عنها'),
+      `${unreported.map((t) => `${t.name}: ${values[t.id]} ${t.unit || ''}`).join('، ')}\n\n${tr('Save without recording the phone call?', 'هل تحفظ دون تسجيل الإبلاغ الهاتفي؟')}`, { ok: tr('Save anyway', 'احفظ على أي حال'), danger: true }))) return false;
     busy = true; error = null; draw();
     try {
       const rep = report();
@@ -133,19 +170,38 @@ export async function render(el, ctx) {
     return out;
   };
 
+  function printSampleLabel() {
+    const names = (tests || []).filter((t) => panels.has(groupName(t))).map((t) => (t.code || t.name).toUpperCase());
+    const groupsOn = [...panels].map((g) => g || s.labGeneralPanel);
+    printLabLabel({ sampleId: r.sample.trim(), patientName: r.name.trim(), pid: r.pid || '', day: r.day, tests: groupsOn.length <= 3 ? groupsOn.join(', ') : names.slice(0, 6).join(' ') });
+  }
+
+  function dashboardPage() {
+    return labDashboard({
+      tests, requests,
+      on: {
+        start: (orders) => useRequest(orders),
+        openReport: (rep) => open(rep),
+        trend: (rep, testId) => openTrend({ pid: rep.pid, name: rep.patientName, gender: rep.gender, tests, focusTestId: testId }),
+        page: (i, fresh) => { if (fresh) reset(); page = i; draw(); },
+      },
+    });
+  }
+
   // ---------------------------------------------------------------- pages
   function draw() {
     const tabs = [
-      [s.labWorkstation, 'science_outlined', requestsByPatient().size],
-      [s.labPrintA4, 'description_outlined', 0],
-      [s.labTabCatalog, 'checklist_rounded', 0],
-      [s.labTabArchive, 'inventory_2_outlined', 0],
-      [s.labA4Settings, 'print_outlined', 0],
+      [DASHBOARD, tr('Dashboard', 'لوحة المختبر'), 'space_dashboard_outlined', 0],
+      [0, s.labWorkstation, 'science_outlined', requestsByPatient().size],
+      [1, s.labPrintA4, 'description_outlined', 0],
+      [3, s.labTabArchive, 'inventory_2_outlined', 0],
+      [2, s.labTabCatalog, 'checklist_rounded', 0],
+      [4, s.labA4Settings, 'print_outlined', 0],
     ];
-    const band = h('div.band.inner-band', h('div.band-tabs', tabs.map(([label, ic, n], i) => h(`button.band-tab${page === i ? '.on' : ''}`, { type: 'button', onclick: () => { page = i; if (i <= 1) load(); else draw(); } }, icon(ic), h('span', label), n > 0 ? h('span.count', n) : null))));
+    const band = h('div.band.inner-band', h('div.band-tabs', tabs.map(([i, label, ic, n]) => h(`button.band-tab${page === i ? '.on' : ''}`, { type: 'button', onclick: () => { page = i; if (i <= 1 || i === DASHBOARD) load(); else draw(); } }, icon(ic), h('span', label), n > 0 ? h('span.count', n) : null))));
     let body;
     if (tests == null) body = loadError ? h('div.empty', s.couldNotLoad(loadError)) : spinner();
-    else body = [workstation, a4Page, catalogPage, archivePage, settingsPage][page]();
+    else body = ({ 0: workstation, 1: a4Page, 2: catalogPage, 3: archivePage, 4: settingsPage, [DASHBOARD]: dashboardPage })[page]();
     host.replaceChildren(band, body);
   }
 
@@ -163,12 +219,13 @@ export async function render(el, ctx) {
     ageUnit.value = r.ageUnit;
     const ageChanged = () => {
       const n = Number(r.age.trim().replace(',', '.'));
-      if (r.age.trim() && !Number.isNaN(n) && (r.ageUnit !== 'Years' || (n > 0 && n < 12))) { r.gender = 'Child'; genderSel.value = 'Child'; refreshFlags(); }
+      if (r.age.trim() && !Number.isNaN(n) && (r.ageUnit !== 'Years' || (n > 0 && n < 12))) { r.gender = 'Child'; genderSel.value = 'Child'; }
+      changed();
     };
     ageUnit.onchange = () => { r.ageUnit = ageUnit.value; ageChanged(); };
     const genderSel = h('select.box.dense', null, ['Male', 'Female', 'Child'].map((x) => h('option', { value: x }, s.labProfile(x))));
     genderSel.value = r.gender;
-    genderSel.onchange = () => { r.gender = genderSel.value; draw(); };
+    genderSel.onchange = () => { r.gender = genderSel.value; changed(); draw(); };
     const day = h('input.box.dense', { type: 'date', dir: 'ltr' });
     day.value = r.day;
     day.onchange = () => { r.day = day.value || today(); };
@@ -188,11 +245,14 @@ export async function render(el, ctx) {
         if (!p) return;
         Object.assign(r, { pid: p.pid, name: p.pName || p.pid, age: p.pAge || '', ageUnit: 'Years', doctor: p.doctorName || '', phone: p.phone || '', gender: labProfileOf(p.pSex, p.pAge) });
         draw();
+        loadHistory();
       } }),
       children: [
         h('div.ph-row',
-          inp('name', `${s.patientName} *`, { width: 300, onInput: () => { if (r.pid && !answering.length) r.pid = null; } }),
-          inp('sample', s.labSampleId, { dir: 'ltr', suffix: iconButton('qr_code_2_rounded', { title: s.labNewSampleId, size: 18, onClick: () => { r.sample = newSampleId(); draw(); } }) }),
+          inp('name', `${s.patientName} *`, { width: 300, onInput: () => { if (r.pid && !answering.length) r.pid = null; clearTimeout(nameTimer); nameTimer = setTimeout(loadHistory, 700); } }),
+          inp('sample', s.labSampleId, { dir: 'ltr', suffix: h('div', { style: { display: 'flex' } },
+            iconButton('qr_code_2_rounded', { title: s.labNewSampleId, size: 18, onClick: () => { r.sample = newSampleId(); draw(); } }),
+            iconButton('label_outline', { title: tr('Print tube label', 'طباعة ملصق الأنبوب'), size: 18, onClick: () => printSampleLabel() })) }),
           h('label.ph-field', { style: { width: '170px' } }, h('span', s.labCollectionDate), day),
           h('label.ph-field', { style: { width: '250px' } }, h('span', s.age), h('div', { style: { display: 'flex', gap: '8px' } },
             (() => { const a = h('input.box.dense', { type: 'text', inputMode: 'numeric' }); a.value = r.age; a.addEventListener('input', () => { r.age = a.value; ageChanged(); }); return a; })(),
@@ -200,7 +260,9 @@ export async function render(el, ctx) {
           h('label.ph-field', { style: { width: '200px' } }, h('span', s.labGenderRange), h('div.select-wrap', genderSel, icon('expand_more', 20))),
           inp('doctor', s.labReferredBy),
           inp('phone', s.phone, { width: 180, dir: 'ltr' })),
-        r.pid ? h('div.muted', { style: { fontSize: '12px', marginTop: '8px' } }, s.labLinkedPatient(r.pid)) : null,
+        r.pid || r.name.trim() ? h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px', marginTop: '8px', flexWrap: 'wrap' } },
+          r.pid ? h('span.muted', { style: { fontSize: '12px' } }, s.labLinkedPatient(r.pid)) : null,
+          Object.keys(previous).length ? button(tr('Earlier results and trends', 'النتائج السابقة والمنحنيات'), { kind: 'text', small: true, icon: 'timeline_outlined', onClick: () => openTrend({ pid: r.pid, name: r.name.trim(), gender: r.gender, tests }) }) : null) : null,
       ],
     });
 
@@ -244,18 +306,68 @@ export async function render(el, ctx) {
       const flags = [...g.entries()].filter(([n]) => panels.has(n)).flatMap(([, list]) => list.map(flagOf));
       const count = (f) => flags.filter(f).length;
       counters.replaceChildren(h('b', { style: { marginInlineEnd: '8px' } }, s.labResultEntryTitle),
-        dashTag(`${s.labLow}: ${count((x) => x === 'L')}`, 'save'), dashTag(`${s.labNormal}: ${count((x) => x === 'N')}`, 'success'), dashTag(`${s.labHigh}: ${count((x) => x === 'H' || x === 'A')}`, 'surgery'));
+        dashTag(`${s.labLow}: ${count((x) => x === 'L')}`, 'save'), dashTag(`${s.labNormal}: ${count((x) => x === 'N')}`, 'success'), dashTag(`${s.labHigh}: ${count((x) => x === 'H' || x === 'A')}`, 'warning'),
+        dashTag(`${tr('Critical', 'حرجة')}: ${count(isCritical)}`, count(isCritical) ? 'surgery' : 'neutral'));
+      drawCritical();
+      prevPainters.forEach((f) => f());
       host.querySelectorAll('[data-flag]').forEach((cell) => {
         const t = (tests || []).find((x) => String(x.id) === cell.dataset.flag);
         if (t) setFlag(cell, flagOf(t));
       });
     };
     const setFlag = (cell, f) => {
-      cell.className = 'lab-flag' + (f && f !== 'N' ? ' bad' : '');
+      cell.className = 'lab-flag' + (isCritical(f) ? ' crit' : f && f !== 'N' ? ' bad' : '');
       cell.textContent = !f ? '–' : f === 'N' ? '✓' : f;
-      cell.style.color = !f ? 'var(--text-faint)' : f === 'N' ? 'var(--success)' : 'var(--surgery)';
+      cell.title = isCritical(f) ? tr('Critical value: phone the doctor', 'قيمة حرجة: أبلغ الطبيب هاتفياً') : '';
+      cell.style.color = !f ? 'var(--text-faint)' : f === 'N' ? 'var(--success)' : isCritical(f) ? '#fff' : 'var(--surgery)';
     };
 
+    // ---- Critical (panic) results: a banner, and the phone call recorded in the remarks.
+    const critBox = h('div');
+    const criticalNow = () => [...g.entries()].filter(([n]) => panels.has(n)).flatMap(([, list]) => list).filter((t) => isCritical(flagOf(t)));
+    const callLine = (t) => `CRITICAL ${t.name} ${values[t.id]} ${t.unit || ''}`.replace(/\s+/g, ' ').trim();
+    const recorded = (t) => r.notes.includes(callLine(t));
+    function drawCritical() {
+      const list = criticalNow();
+      const open = list.filter((t) => !recorded(t));
+      critBox.replaceChildren(!list.length ? '' : h(`div.lab-crit-banner${open.length ? '' : '.done'}`,
+        icon(open.length ? 'notification_important_rounded' : 'verified_outlined', 22),
+        h('div', { style: { flex: 1, minWidth: 0 } },
+          h('b', open.length ? tr(`${open.length} critical result(s) not yet reported`, `${open.length} نتيجة حرجة لم يُبلَّغ عنها بعد`) : tr('Critical results reported', 'تم الإبلاغ عن النتائج الحرجة')),
+          h('div', { style: { fontSize: '12.5px' } }, list.map((t) => `${t.name}: ${values[t.id]} ${t.unit || ''} (${flagOf(t)})`).join('  ·  '))),
+        open.length ? button(tr('Record call', 'تسجيل الإبلاغ'), { kind: 'danger', small: true, icon: 'call_outlined', onClick: () => recordCall(open) }) : null));
+    }
+    async function recordCall(list) {
+      const who = field(tr('Told to (doctor / nurse)', 'أُبلغ إلى (الطبيب / الممرض)'), { value: r.doctor || '' });
+      const readBack = h('input', { type: 'checkbox' });
+      const ok = await dialog({
+        title: tr('Report critical results', 'الإبلاغ عن النتائج الحرجة'),
+        content: () => h('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px', width: '440px', maxWidth: '100%', paddingTop: '6px' } },
+          h('div.muted', tr('Phone these results to the treating doctor now:', 'أبلغ الطبيب المعالج هاتفياً بهذه النتائج الآن:')),
+          h('div', list.map((t) => h('div', { style: { fontWeight: 800, color: 'var(--surgery)' } }, `${t.name}: ${values[t.id]} ${t.unit || ''} (${flagOf(t)})`))),
+          who,
+          h('label.check-row', readBack, h('span', tr('The receiver read the results back to me correctly', 'أعاد المستلم قراءة النتائج لي بشكل صحيح')))),
+        actions: (close) => [button(s.cancel, { kind: 'text', onClick: () => close(false) }), button(tr('Record', 'تسجيل'), { kind: 'danger', onClick: () => {
+          if (!who.input.value.trim()) { who.input.focus(); return; }
+          if (!readBack.checked) { toast(tr('Ask for the read-back first', 'اطلب إعادة القراءة أولاً'), 'warning'); return; }
+          close(true);
+        } })],
+      });
+      if (!ok) return;
+      const n = new Date();
+      const when = `${today()} ${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}`;
+      const by = state.user?.username || '';
+      const lines = list.map((t) => `${callLine(t)} (${flagOf(t)}) - told to ${who.input.value.trim()} at ${when}${by ? ` by ${by}` : ''}, read back.`);
+      r.notes = [r.notes.trim(), ...lines].filter(Boolean).join('\n');
+      const box = host.querySelector('textarea.lab-notes');
+      if (box) box.value = r.notes;
+      drawCritical();
+      toast(tr('Recorded in the remarks. Save the report.', 'سُجّل في الملاحظات. احفظ التقرير.'), 'success');
+    }
+
+    const prevPainters = [];
+    const head = () => h('div.lab-row.lab-head', h('span', tr('Test', 'الفحص')), h('span', tr('Result', 'النتيجة')), h('span', tr('Unit', 'الوحدة')), h('span', tr('Flag', 'العلامة')),
+      h('span', tr('Previous', 'السابق')), h('span', { style: { textAlign: 'end' } }, tr('Normal range', 'المدى الطبيعي')));
     const row = (t) => {
       const rg = rangeFor(r.gender, t);
       let input;
@@ -270,17 +382,32 @@ export async function render(el, ctx) {
       }
       const flagCell = h('span', { dataset: { flag: t.id } });
       setFlag(flagCell, flagOf(t));
+      const prev = previous[t.id];
+      const prevCell = h('span.lab-prev', { dir: 'ltr', dataset: { prev: t.id } });
+      const paintPrev = () => {
+        if (!prev) { prevCell.replaceChildren(''); return; }
+        const d = deltaPercent(values[t.id], prev.value);
+        const big = d != null && Math.abs(d) >= 50;
+        prevCell.classList.toggle('big', big);
+        prevCell.title = `${tr('Previous', 'السابق')} ${prev.day}: ${prev.value}${d != null ? ` (${d > 0 ? '+' : ''}${Math.round(d)}%)` : ''}`;
+        prevCell.replaceChildren(h('b', String(prev.value)), d != null ? h('span', ` ${d > 0 ? '▲' : d < 0 ? '▼' : '='}${big ? ' ⚠' : ''}`) : '');
+      };
+      paintPrev();
+      prevPainters.push(paintPrev);
+      const crit = labCriticalOf(t);
       return h('div.lab-row',
-        h('div', h('b', { style: { fontSize: '13.5px' } }, t.name), t.calculated ? h('div.faint', { style: { fontSize: '11px' } }, s.labWorkedOut) : null),
+        h('div', h('b', { style: { fontSize: '13.5px' } }, t.name),
+          t.calculated || crit ? h('div.faint', { style: { fontSize: '11px' } }, [t.calculated ? s.labWorkedOut : null, crit ? critText(crit) : null].filter(Boolean).join(' · ')) : null),
         input,
         h('span.muted.ellipsis', { style: { fontSize: '12px' } }, t.unit || ''),
         flagCell,
+        prevCell,
         h('span.muted', { dir: 'ltr', style: { fontSize: '12px', fontWeight: 600, textAlign: 'end' } }, labRange(rg.low, rg.high, t.refText === 'Blood Type' ? null : t.refText)));
     };
     const selected = [...g.entries()].filter(([n]) => panels.has(n));
-    const entry = selected.length ? selected.map(([name, list]) => sectionCard({ title: name || s.labGeneralPanel, icon: 'science_outlined', accent: '#0369A1', children: list.map(row) }))
+    const entry = selected.length ? selected.map(([name, list]) => sectionCard({ title: name || s.labGeneralPanel, icon: 'science_outlined', accent: '#0369A1', children: [head(), list.map(row)] }))
       : h('div', { style: { height: '260px' } }, emptyState('vaccines_outlined', s.labNoPanelsSelected));
-    const notes = h('textarea.box', { rows: 3, placeholder: s.labRemarksHint });
+    const notes = h('textarea.box.lab-notes', { rows: 3, placeholder: s.labRemarksHint });
     notes.value = r.notes;
     notes.addEventListener('input', () => { r.notes = notes.value; });
     const remarks = sectionCard({
@@ -292,7 +419,7 @@ export async function render(el, ctx) {
     });
     const view = h('div.page-pad', { style: { paddingBottom: '96px' } },
       bar, error ? h('div', { style: { color: 'var(--surgery)' } }, error) : null, patient,
-      h('div.lab-cols', h('div.lab-side', requestList, panelList), h('div.lab-main', counters, entry, remarks)));
+      h('div.lab-cols', h('div.lab-side', requestList, panelList), h('div.lab-main', counters, critBox, entry, remarks)));
     setTimeout(refreshFlags, 0);
     return view;
   }
@@ -352,6 +479,24 @@ export async function render(el, ctx) {
       };
       try { t ? await api.put(`/api/lab/tests/${t.id}`, body) : await api.post('/api/lab/tests', body); await load(); } catch (e) { toast(s.couldNotSave(e.message), 'error'); }
     }
+    // The BioMed LIS standard list: only the tests whose code is not in the catalog yet.
+    async function addStandard() {
+      const have = new Set(list.map((t) => String(t.code || '').toLowerCase()).filter(Boolean));
+      const missing = LAB_STANDARD.filter((x) => !have.has(x.code));
+      if (!missing.length) { toast(tr('All standard tests are already in the catalog', 'كل الفحوص القياسية موجودة في الدليل'), 'info'); return; }
+      const ok = await confirmDialog(tr('Add standard tests', 'إضافة الفحوص القياسية'),
+        `${tr(`${missing.length} tests will be added (with normal ranges for men, women and children, and critical limits):`, `ستُضاف ${missing.length} فحصاً (مع المدى الطبيعي للرجال والنساء والأطفال والحدود الحرجة):`)}\n${missing.map((x) => x.name).join('، ')}`);
+      if (!ok) return;
+      let added = 0;
+      const failed = [];
+      for (const x of missing) {
+        const body = { name: x.name, unit: x.unit || null, refLow: x.refLow, refHigh: x.refHigh, refText: x.refText, code: x.code, group: x.group, refLowF: x.refLowF, refHighF: x.refHighF, refLowC: x.refLowC, refHighC: x.refHighC, options: x.options || [], calculated: !!x.calculated, dept: x.dept };
+        try { await api.post('/api/lab/tests', body); added++; } catch (e) { failed.push(`${x.name}: ${e.message}`); }
+      }
+      toast(tr(`${added} tests added`, `أُضيف ${added} فحصاً`), failed.length ? 'warning' : 'success');
+      if (failed.length) console.warn('Standard tests not added:', failed);
+      await load();
+    }
     const exportCsv = () => {
       const head = ['code', 'name', 'dept', 'group', 'unit', 'refLow', 'refHigh', 'refLowF', 'refHighF', 'refLowC', 'refHighC', 'refText', 'options', 'calculated'];
       downloadCsv('lab-tests', head, list.map((t) => [t.code, t.name, department(t), t.group, t.unit, t.refLow, t.refHigh, t.refLowF, t.refHighF, t.refLowC, t.refHighC, t.refText, (t.options || []).join(' | '), t.calculated ? 1 : 0]));
@@ -361,6 +506,7 @@ export async function render(el, ctx) {
         if (!(await confirmDialog(s.labAddCatalog, s.labAddCatalogBody || ''))) return;
         try { const res = await api.post('/api/lab/tests/catalog', {}); toast(s.labCatalogAdded ? s.labCatalogAdded(res.added || 0) : String(res.added || 0), 'success'); load(); } catch (e) { toast(s.actionFailed(e.message), 'error'); }
       } }),
+      button(tr('Add standard tests', 'إضافة الفحوص القياسية'), { kind: 'outlined', icon: 'library_add_outlined', small: true, onClick: addStandard }),
       button(s.labExport, { kind: 'outlined', icon: 'file_download_outlined', small: true, disabled: !list.length, onClick: exportCsv }),
       button(s.labA4Settings, { kind: 'outlined', icon: 'tune_rounded', small: true, onClick: () => { page = 4; draw(); } }));
     return h('div', { style: { maxWidth: '760px', margin: '0 auto', padding: '12px 12px 96px' } }, tools,
@@ -370,7 +516,8 @@ export async function render(el, ctx) {
           h('div.muted', { style: { fontSize: '13px' } }, [s.labDeptLabel(department(t)), t.group, labRange(t.refLow, t.refHigh, t.refText),
             t.refLowF != null || t.refHighF != null ? `${s.labProfile('Female')} ${labRange(t.refLowF, t.refHighF)}` : null,
             t.refLowC != null || t.refHighC != null ? `${s.labProfile('Child')} ${labRange(t.refLowC, t.refHighC)}` : null,
-            t.unit, t.active ? null : s.inactive].filter(Boolean).join('  ·  ')))))),
+            t.unit, (() => { const c = labCriticalOf(t); return c ? critText(c) : null; })(),
+            t.active ? null : s.inactive].filter(Boolean).join('  ·  ')))))),
       fab(s.addLabTest, 'add_rounded', () => edit()));
   }
 
@@ -407,6 +554,8 @@ export async function render(el, ctx) {
               h('span.muted', { dir: 'ltr', style: { width: '100px' } }, rep.day),
               h('div.muted.ellipsis', { style: { flex: 3, fontSize: '12px' } }, rep.panels.map((p) => p || s.labGeneralPanel).join('، ')),
               button(s.openLabel, { kind: 'text', small: true, onClick: () => open(rep) }),
+              iconButton('timeline_outlined', { title: tr('Results over time', 'النتائج عبر الزمن'), onClick: () => openTrend({ pid: rep.pid, name: rep.patientName, gender: rep.gender, tests }) }),
+              iconButton('label_outline', { title: tr('Print tube label', 'طباعة ملصق الأنبوب'), onClick: () => printLabLabel({ sampleId: rep.sampleId || '', patientName: rep.patientName, pid: rep.pid || '', day: rep.day, tests: rep.panels.map((x) => x || s.labGeneralPanel).slice(0, 3).join(', ') }) }),
               iconButton('print_outlined', { title: s.printLabel, onClick: () => printRep(rep) }),
               iconButton('delete_outline_rounded', { title: s.delete, onClick: () => del(rep) })))),
         ],
