@@ -6,7 +6,8 @@ import { h, put, icon, iconButton, button, dialog, field, toast, fab, emptyState
 import { money, state } from '../state.js';
 import { statusBadge } from './patient_detail.js';
 import { sentForApproval } from '../kit.js';
-import { parseMoney, moneyInput } from './billing.js';
+import { parseMoney, moneyInput, moneyKpis } from './billing.js';
+const tr = (en, ar) => (isArabic() ? ar : en);
 
 const BLOOD = ['RBC', 'WB', 'FFP', 'PLT', 'CRYO', 'XM'];
 
@@ -35,11 +36,20 @@ const selectField = (label, options, value) => {
 function pricesPage(el, ctx) {
   let list = null;
   let error = null;
+  let q = '';
+  let category; // undefined = all
   const body = h('div');
-  el.append(sheetHead(ctx, s.priceList) || '', h('div', { style: { maxWidth: '760px', margin: '0 auto', padding: '16px 16px 96px' } },
-    button(s.insuranceCompanies, { kind: 'outlined', icon: 'health_and_safety_outlined', onClick: () => ctx.openScreen('insurers') }),
-    h('div', { style: { marginTop: '12px' } }, body)),
-  fab(s.addService, 'add_rounded', () => edit()));
+  const search = h('input.box', { type: 'search', placeholder: tr('Search a service or category…', 'ابحث عن خدمة أو قسم...') });
+  search.addEventListener('input', () => { q = search.value.trim().toLowerCase(); draw(); });
+  el.append(sheetHead(ctx, s.priceList) || '', h('div.rx-page',
+    ctx.layer ? null : moneyKpis(),
+    h('div.card.rx-card',
+      h('div.rx-card-head', h('b', icon('sell_outlined', 19, 'var(--brand)'), tr('Services and approved prices', 'قائمة الخدمات والأسعار المعتمدة')),
+        h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
+          h('div', { style: { width: '260px' } }, search),
+          button(s.insuranceCompanies, { kind: 'outlined', small: true, icon: 'health_and_safety_outlined', onClick: () => ctx.openScreen('insurers') }),
+          button(s.addService, { small: true, icon: 'add_rounded', onClick: () => edit() }))),
+      body)));
 
   async function load() {
     try { list = await api.get('/api/billing/services', { includeInactive: 'true' }); error = null; } catch (e) { error = e.message; }
@@ -50,16 +60,23 @@ function pricesPage(el, ctx) {
     if (error) return put(body, h('div.empty', s.couldNotLoad(error)));
     if (!list) return put(body, spinner());
     if (!list.length) return put(body, h('div', { style: { height: '340px' } }, emptyState('sell_outlined', s.noServices, s.noServicesHint)));
-    put(body, list.map((x) => {
-      const links = [x.labTestId != null ? s.chargeForLabTest : null, x.radiologyExamId != null ? s.linkRadiologyExam : null,
-        x.bloodComponent ? `${s.bloodBank}: ${s.component(x.bloodComponent)}` : null, x.operationName ? `${s.chargeForOperation}: ${x.operationName}` : null, x.category || null].filter(Boolean);
-      return h('div.card.list-tile', { style: { cursor: 'pointer', marginBottom: '8px' }, onclick: () => edit(x) },
-        icon('sell_outlined', 24, x.active ? 'var(--brand)' : 'var(--text-faint)'),
-        h('div', { style: { flex: 1, minWidth: 0 } },
-          h('b', { style: { color: x.active ? null : 'var(--text-muted)' } }, x.name),
-          !x.active ? h('div', statusBadge(s.inactive, 'neutral', { dense: true })) : links.length ? h('div.muted', { style: { fontSize: '12px' } }, links.join('  ·  ')) : null),
-        h('b', { style: { width: '130px', textAlign: 'end', fontVariantNumeric: 'tabular-nums' } }, money(x.price)));
-    }));
+    const cats = [...new Set(list.map((x) => x.category || ''))].sort();
+    const shown = list.filter((x) => (category === undefined || (x.category || '') === category) && (!q || `${x.name} ${x.category || ''}`.toLowerCase().includes(q)));
+    put(body,
+      cats.some(Boolean) ? h('div.chips', { style: { marginBottom: '12px', gap: '6px' } }, [undefined, ...cats].map((c) => h(`button.chip${category === c ? '.on' : ''}`, { type: 'button', onclick: () => { category = c; draw(); } }, c === undefined ? s.allCategories : (c || s.otherCategory)))) : null,
+      h('div.rx-table-wrap', h('table.rx-table', { style: { minWidth: '760px' } },
+        h('thead', h('tr', [s.serviceName, s.priceCategory, tr('Price', 'السعر الأساسي'), tr('Linked to', 'مرتبطة بـ'), s.status, tr('Action', 'إجراء')].map((t) => h('th', t)))),
+        h('tbody', !shown.length ? h('tr', h('td.rx-empty', { colSpan: 6 }, tr('No matching services', 'لا توجد خدمات مطابقة'))) : shown.map((x) => {
+          const links = [x.labTestId != null ? s.chargeForLabTest : null, x.radiologyExamId != null ? s.linkRadiologyExam : null,
+            x.bloodComponent ? `${s.bloodBank}: ${s.component(x.bloodComponent)}` : null, x.operationName ? `${s.chargeForOperation}: ${x.operationName}` : null].filter(Boolean);
+          return h(`tr.click${x.active ? '' : '.rx-cancelled'}`, { onclick: () => edit(x) },
+            h('td', h('b', x.name)),
+            h('td', x.category ? h('span.badge.tone-neutral', x.category) : h('span.muted', '—')),
+            h('td', h('b', { style: { color: 'var(--brand-strong)', whiteSpace: 'nowrap' } }, money(x.price))),
+            h('td.muted', { style: { fontSize: '12px' } }, links.join(' · ') || '—'),
+            h('td', statusBadge(x.active ? tr('Active', 'نشطة') : s.inactive, x.active ? 'success' : 'neutral', { dense: true })),
+            h('td.rx-actions', h('button.rx-act.blue', { type: 'button' }, s.edit || tr('Edit', 'تعديل'))));
+        })))));
   }
 
   async function edit(existing) {

@@ -14,6 +14,7 @@ import * as H from '../print/house.js';
 import { page, previewOf, PAPER } from '../print/engine.js';
 
 const decimals = () => state.branding.currencyDecimals || 0;
+const tr = (en, ar) => (isArabic() ? ar : en);
 
 export function render(el, ctx) {
   const p = ctx.params;
@@ -136,15 +137,27 @@ export function render(el, ctx) {
     };
     const notes = h('label.field.multiline.dense', h('textarea', { rows: 1, placeholder: ' ', oninput: (ev) => { f.notes = ev.target.value; } }), h('span.field-label', s.noteOptional));
     notes.querySelector('textarea').value = f.notes;
+    const cell = (value, onInput, opts = {}) => {
+      const i = h('input.box.dense', { type: 'text', inputMode: opts.decimal ? 'decimal' : undefined, style: opts.decimal ? { textAlign: 'center' } : null });
+      i.value = value;
+      i.addEventListener('input', () => onInput(i.value));
+      return i;
+    };
     return sectionCard({
-      title: `${s.items} (${lines.length})`, icon: 'receipt_long_outlined',
+      title: tr('Services on the invoice', 'جدول الخدمات الطبية في الفاتورة'), icon: 'receipt_long_outlined',
+      trailing: button(s.otherItem, { kind: 'tonal', small: true, icon: 'add_rounded', onClick: () => { lines.push(line()); draw(); } }),
       children: [
-        !lines.length ? h('div.faint', { style: { textAlign: 'center', padding: '12px 0', fontSize: '13px' } }, s.noItemsYet) : null,
-        lines.map((l, i) => h('div.inv-line',
-          h('div', { style: { flex: 3, minWidth: 0 } }, input(s.description, l.description, (v) => { l.description = v; refresh(); }), helper(l)),
-          h('div', { style: { flex: 2, minWidth: 0 } }, input(s.price, l.price, (v) => { l.price = v; refresh(); }, { decimal: true, suffix: state.branding.currency })),
-          iconButton('delete_outline_rounded', { title: s.remove, onClick: () => { lines.splice(i, 1); draw(); } }))),
-        notes,
+        h('div.rx-table-wrap', h('table.rx-table',
+          h('thead', h('tr', ['#', tr('Service', 'الخدمة الطبية'), s.price, tr('Total', 'المجموع'), ''].map((x) => h('th', x)))),
+          h('tbody', !lines.length
+            ? h('tr', h('td.rx-empty', { colSpan: 5 }, tr('No services yet — pick from the quick list.', 'لم تُضف خدمات بعد. اختر من دليل الخدمات السريعة.')))
+            : lines.map((l, i) => h('tr',
+              h('td.muted', { style: { width: '28px', textAlign: 'center' } }, String(i + 1)),
+              h('td', cell(l.description, (v) => { l.description = v; refresh(); }), helper(l)),
+              h('td', { style: { width: '140px' } }, cell(l.price, (v) => { l.price = v; refresh(); }, { decimal: true })),
+              h('td.rx-line-total', { dataset: { lineSum: i } }, '—'),
+              h('td', { style: { width: '44px' } }, iconButton('delete_outline_rounded', { title: s.remove, onClick: () => { lines.splice(i, 1); draw(); } }))))))),
+        h('div', { style: { marginTop: '12px' } }, notes),
       ],
     });
   }
@@ -209,18 +222,18 @@ export function render(el, ctx) {
       }
       insurance = [h('hr.divider'), h('label.switch-row', h('b', s.insurance), h('span.switch', sw, h('span.switch-track'))), rest];
     }
+    const summary = h('div.inv-summary',
+      h('div.inv-row', h('span.muted', tr('Services', 'عدد الخدمات المحددة')), h('b.num', String(lines.length))),
+      h('div.inv-row', h('span.muted', s.subtotal), h('b.num', { dataset: { k: 'subtotal' } })),
+      h('div', { style: { marginTop: '6px' } }, discount),
+      insurance,
+      h('hr.divider'),
+      live.totals,
+      h('div.muted', { style: { fontSize: '13px', marginTop: '8px' } }, s.amountDue),
+      dueEl);
     return sectionCard({
       title: s.total, icon: 'calculate_outlined',
-      children: [
-        h('div.inv-row', h('span.muted', s.subtotal), h('b.num', { dataset: { k: 'subtotal' } })),
-        h('div', { style: { marginTop: '6px' } }, discount),
-        insurance,
-        h('hr.divider'),
-        live.totals,
-        h('div.muted', { style: { fontSize: '13px', marginTop: '8px' } }, s.amountDue),
-        dueEl,
-        takesCash ? h('div', { style: { marginTop: '12px' } }, cashBox()) : null,
-      ],
+      children: takesCash ? h('div.inv-totals-grid', summary, cashBox()) : summary,
     });
   }
 
@@ -282,6 +295,7 @@ export function render(el, ctx) {
   // ---- refresh the numbers, the cash change and the preview
   function refresh() {
     body.querySelectorAll('[data-k="subtotal"]').forEach((x) => { x.textContent = money(subtotal()); });
+    body.querySelectorAll('[data-line-sum]').forEach((x) => { const v = lineTotal(lines[+x.dataset.lineSum] || {}); x.textContent = v == null ? '—' : money(v); });
     if (live.totals) {
       put(live.totals, 
         discountValue() > 0 ? h('div.inv-row', h('span.muted', s.discount), h('span', `- ${money(discountValue())}`)) : null,
@@ -306,6 +320,25 @@ export function render(el, ctx) {
     live.change = null;
     live.preview = null;
     const width = window.innerWidth;
+    if (width >= 1100) {
+      // The accounts program's desk: the buttons on top; the patient, the
+      // services and the totals; beside them the live receipt and the
+      // quick list of services.
+      live.preview = h('div.print-preview-host');
+      const enlarge = () => dialog({ wide: true, title: tr('Receipt (150 × 100 mm)', 'سند القبض (150 × 100 ملم)'), content: () => h('div', { style: { width: '760px', maxWidth: '100%' } }, previewOf(receipt())), actions: (close) => [button(s.close || tr('Close', 'إغلاق'), { kind: 'text', onClick: () => close() })] });
+      put(body, h('div.inv-desk',
+        buttonsCard(),
+        h('div.inv-desk-cols',
+          h('div.inv-desk-main', headerCard(), linesCard(), totalsCard()),
+          h('div.inv-desk-side',
+            h('div.card.inv-live',
+              h('div.inv-live-head', h('span.inv-live-dot'), h('b', tr('Live receipt (150 × 100 mm)', 'المعاينة الحية لسند القبض (150×100 ملم)')), h('span', { style: { flex: 1 } }),
+                button(tr('Enlarge', 'تكبير'), { kind: 'text', small: true, icon: 'open_in_full_rounded', onClick: enlarge })),
+              h('div.inv-live-paper', live.preview)),
+            pickerCard()))));
+      refresh();
+      return;
+    }
     const wide = width >= 900;
     const livePreview = !e && width >= 1400;
     const form = wide
@@ -405,8 +438,9 @@ export function render(el, ctx) {
     ctx.openScreen('invoice', { id: saved.id, openPayment: action === 'pay', onClose });
   }
 
-  const onResize = () => { const w = window.innerWidth; const key = `${w >= 900}${w >= 1400}`; if (key !== lastKey) { lastKey = key; draw(); } };
-  let lastKey = `${window.innerWidth >= 900}${window.innerWidth >= 1400}`;
+  const sizeKey = (w) => `${w >= 900}${w >= 1100}${w >= 1400}`;
+  const onResize = () => { const key = sizeKey(window.innerWidth); if (key !== lastKey) { lastKey = key; draw(); } };
+  let lastKey = sizeKey(window.innerWidth);
   window.addEventListener('resize', onResize);
   draw();
   load();

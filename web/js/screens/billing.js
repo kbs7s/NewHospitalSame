@@ -2,16 +2,38 @@
 // the invoices list, starting a new invoice, the invoice page with its
 // payments, receipts, cancel, reversal and the discount decision.
 import { api, ApprovalPending } from '../api.js';
-import { s, fmtDate, fmtDateTime } from '../i18n.js';
+import { s, fmtDate, fmtDateTime, isArabic } from '../i18n.js';
 import { h, put, icon, iconButton, button, dialog, field, toast, fab, emptyState, spinner } from '../ui.js';
 import { money, state } from '../state.js';
 import { sectionCard, infoRow, statusBadge } from './patient_detail.js';
 import { appAlert } from '../dash.js';
 import { chip, askReason, sentForApproval } from '../kit.js';
-import { cardGrid } from '../patient_card.js';
 import { pickPatient } from '../lab_dialogs.js';
 import { printInvoice, printReceipt, usdText } from '../print/billing.js';
 import { downloadCsv } from '../csv.js';
+
+const tr = (en, ar) => (isArabic() ? ar : en);
+
+/**
+ * The money summary strip on top of the billing pages (as the accounts
+ * program's cards): what patients still owe, today's cash in, the open
+ * in-patient accounts, and the services in the price list.
+ */
+export function moneyKpis() {
+  const host = h('div.rx-stats');
+  const card = (label, value, sub, tone, ic) => h('div.card.rx-stat.money-stat',
+    h('div', h('div.muted', label), h('b', { style: { color: tone } }, value), sub ? h('div.faint', { style: { fontSize: '11.5px', fontWeight: 700 } }, sub) : null),
+    h('span.money-stat-icon', { style: { '--t': tone } }, icon(ic, 22)));
+  const paint = (d, services) => put(host,
+    card(tr('Unpaid by patients', 'ذمم المراجعين غير المسددة'), d ? money(d.owedByPatients || 0) : '—', d && d.owedByInsurers ? `${tr('Insurers', 'شركات التأمين')}: ${money(d.owedByInsurers)}` : null, '#E11D48', 'account_balance_wallet_outlined'),
+    card(tr("Today's cash in", 'تحصيلات الصندوق اليومية'), d ? money(d.todayInIqd || 0) : '—', d && d.todayOutIqd ? `${tr('Paid out', 'المصروف')}: ${money(d.todayOutIqd)}` : tr('Today', 'اليوم'), '#4F46E5', 'payments_outlined'),
+    card(tr('Open in-patient accounts', 'حسابات الرقود المفتوحة'), d ? money(d.openStaysAmount || 0) : '—', d ? `${d.openStays || 0} ${tr('patients', 'مريض')}` : null, '#0284C7', 'bed_outlined'),
+    card(tr('Services in the price list', 'الخدمات الطبية المسجلة'), services == null ? '—' : String(services), tr('Active', 'نشطة'), '#059669', 'sell_outlined'));
+  paint(null, null);
+  Promise.all([api.get('/api/money/dashboard').catch(() => null), api.get('/api/billing/services').catch(() => null)])
+    .then(([d, sv]) => paint(d, sv ? sv.filter((x) => x.active !== false).length : null));
+  return host;
+}
 
 export const invoiceTone = (st) => ({ paid: 'success', partial: 'warning', cancelled: 'neutral' })[st] || 'surgery';
 const balance = (inv) => inv.total - inv.paid;
@@ -109,24 +131,44 @@ function invoicesPage(el, ctx) {
       list.map((i) => [i.number, fmtDate(i.createdAt), i.isOutside ? '' : i.pid, i.patientName || '', m(i.total), m(i.paid), m(balance(i)), s.invoiceStatus(i.status)]));
     toast(s.csvSaved('invoices.csv'), 'success');
   };
-  const search = h('label.search-box', { style: { maxWidth: '560px' } }, icon('search_rounded'), h('input', { type: 'text', placeholder: s.searchInvoicesHint }));
-  search.querySelector('input').addEventListener('input', (e) => { q = e.target.value.trim(); clearTimeout(debounce); debounce = setTimeout(load, 300); });
+  const search = h('input.box', { type: 'search', placeholder: s.searchInvoicesHint });
+  search.addEventListener('input', (e) => { q = e.target.value.trim(); clearTimeout(debounce); debounce = setTimeout(load, 300); });
+  const statusSel = h('select.box.dense', [['open', s.toCollect], ['paid', s.invoiceStatus('paid')], ['cancelled', s.invoiceStatus('cancelled')], ['', s.filterAll]].map(([v, label]) => h('option', { value: v }, label)));
+  statusSel.value = status ?? '';
+  statusSel.onchange = () => { status = statusSel.value || null; load(); };
+  const reprint = async (inv) => { try { printInvoice(await api.get(`/api/billing/invoices/${inv.id}`)); } catch (e) { toast(s.actionFailed(e.message), 'error'); } };
   const body = h('div');
-  el.append(h('div.page-pad', { style: { paddingBottom: '96px' } }, search, body), fab(s.newInvoice, 'add_rounded', () => startNewInvoice(ctx.openScreen, load)));
-  function draw() {
-    put(body, h('div',
-      h('div.chips', { style: { margin: '8px 0 12px', alignItems: 'center' } },
-        [['open', s.toCollect], ['paid', s.invoiceStatus('paid')], ['cancelled', s.invoiceStatus('cancelled')], [null, s.filterAll]].map(([v, label]) => chip(label, status === v, () => { status = v; load(); })),
+  el.append(h('div.rx-page', moneyKpis(), h('div.card.rx-card',
+    h('div.rx-card-head', h('b', icon('receipt_long_outlined', 19, 'var(--brand)'), tr('Invoices and transactions', 'سجل الفواتير والمعاملات المالية')),
+      h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
+        h('div', { style: { width: '260px' } }, search),
+        h('div.select-wrap', { style: { width: '160px' } }, statusSel, icon('expand_more', 20)),
         chip(s.outsidePatients, outsideOnly, () => { outsideOnly = !outsideOnly; load(); }, 'directions_walk_rounded'),
-        h('button.chip', { type: 'button', disabled: !list || !list.length, onclick: csv }, icon('table_view_outlined', 16), 'CSV')),
+        button(tr('Excel', 'تصدير Excel'), { kind: 'save', small: true, icon: 'table_view_outlined', onClick: () => list && list.length && csv() }),
+        button(s.newInvoice, { small: true, icon: 'add_rounded', onClick: () => startNewInvoice(ctx.openScreen, load) }))),
+    body)));
+  function draw() {
+    const act = (cls, label, fn) => h(`button.rx-act.${cls}`, { type: 'button', onclick: (ev) => { ev.stopPropagation(); fn(); } }, label);
+    put(body,
       error ? h('div', { style: { color: 'var(--surgery)' } }, s.couldNotLoad(error))
         : list == null ? spinner()
-          : !list.length ? h('div', { style: { height: '340px' } }, emptyState('receipt_long_outlined', s.noInvoices, s.noInvoicesHint))
+          : !list.length ? h('div', { style: { height: '300px' } }, emptyState('receipt_long_outlined', s.noInvoices, s.noInvoicesHint))
             : [
-              !hasMore ? h('div.muted', { style: { fontWeight: 700, fontSize: '13px', margin: '0 4px 8px' } }, s.invoicesSummary(list.length, money(list.filter((i) => i.status !== 'cancelled').reduce((n, i) => n + balance(i), 0)))) : null,
-              cardGrid(list.map((i) => invoiceCard(i, { onClick: () => open(i) }))),
+              !hasMore ? h('div.muted', { style: { fontWeight: 700, fontSize: '13px', margin: '0 4px 10px' } }, s.invoicesSummary(list.length, money(list.filter((i) => i.status !== 'cancelled').reduce((n, i) => n + balance(i), 0)))) : null,
+              h('div.rx-table-wrap', h('table.rx-table', { style: { minWidth: '940px' } },
+                h('thead', h('tr', [s.invoiceNumberLabel, tr('Date and time', 'التاريخ والوقت'), s.patientName, s.doctor, tr('Services', 'الخدمات الطبية'), tr('Net', 'الصافي'), s.balanceLabel, s.status, tr('Actions', 'الإجراءات')].map((x) => h('th', x)))),
+                h('tbody', list.map((i) => h(`tr.click${i.status === 'cancelled' ? '.rx-cancelled' : ''}`, { onclick: () => open(i) },
+                  h('td', h('b', { dir: 'ltr', style: { color: 'var(--brand)' } }, i.number)),
+                  h('td', { dir: 'ltr', style: { whiteSpace: 'nowrap', fontSize: '12.5px' } }, fmtDateTime(i.createdAt)),
+                  h('td', h('b', i.patientName || i.pid), h('div.muted', { style: { fontSize: '11.5px' } }, i.isOutside ? s.outsidePatient : i.pid)),
+                  h('td.muted', i.patientDoctor || '—'),
+                  h('td.muted.rx-drugs-cell', (i.items || []).map((x) => x.description).join('، ') || '—'),
+                  h('td', h('b', money(i.total))),
+                  h('td', { style: { color: balance(i) > 0 && i.status !== 'cancelled' ? 'var(--surgery)' : 'var(--text-muted)', fontWeight: 700 } }, i.status === 'cancelled' ? '—' : money(balance(i))),
+                  h('td', statusBadge(s.invoiceStatus(i.status), invoiceTone(i.status), { dense: true })),
+                  h('td.rx-actions', act('blue', tr('Open', 'فتح'), () => open(i)), i.status !== 'cancelled' ? act('amber', tr('Print', 'طباعة'), () => reprint(i)) : null)))))),
               h('div.load-more-row', h('span.muted', { style: { fontSize: '12.5px' } }, s.showingOf(list.length, total)), hasMore ? button(s.loadMore, { kind: 'outlined', small: true, onClick: more }) : null),
-            ]));
+            ]);
   }
   draw();
   load();

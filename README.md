@@ -17,6 +17,31 @@ The Flutter Windows and Android apps are **not** part of this package.
 
 Start with **SETUP_GUIDE.md**.
 
+## Pharmacy and Billing (laid out as the prescriptions and accounts programs)
+
+**Pharmacy** (the five pages of the prescriptions program):
+- **New Rx / invoice:** full width, with no side preview squeezing the table.
+  - The buttons are on top: new, save, delete (cancels a loaded Rx), and a recall list of the saved numbers.
+  - "Preview and print" buttons for the Rx, the invoice, or both, open the pages as they print before saving.
+  - Patient card: number, date, name, age and sex, phone, doctor, clinic, pharmacist, payment and allergy.
+  - The medicines table has a dark header.
+  - Under it, the notes and a summary with a **discount** box and a **tax** switch and rate. The server always took these, but the screen never showed them.
+- **Log:** cards for prescriptions, sales, patients and drugs; search, status filters and CSV; a table with the medicines of each Rx and the actions open & edit, Rx, invoice and delete.
+- **Drugs:** the add/edit form beside the list. **+ للوصفة** puts a drug into the next prescription. Delete hides the drug (old prescriptions keep it).
+- **Patients:** a table with allergies in red.
+- **Settings:** the paper, template, font, spacing, colour and switches, with a **live preview** of the Rx beside them.
+
+**Billing:**
+- **Summary strip** on the invoices and prices pages: what patients still owe, today's cash in, the open in-patient accounts, and the services in the price list.
+- **Invoices:** a table of number, date and time, patient, doctor, services, net, remaining, status and actions (open, print), with search, status filter, outside patients, Excel, and a new-invoice button.
+- **New invoice (wide screens):** the receipt desk.
+  - The buttons are on top.
+  - The patient, the services table and the totals sit beside the cash box, with its quick amounts.
+  - Next to them, the live 150 × 100 mm receipt with **Enlarge**, and the quick list of services by category.
+- **Prices:** a table with search and category chips. Editing still opens the full dialog, which keeps the lab, X-ray, blood-bank and operation links.
+
+The billing rules are unchanged: patient-linked or outside-patient invoices, discount approval, insurance, deposits and cash shifts.
+
 ## Letters department (laid out as the official letters program)
 
 The Letters department (Writer and Admin) is one workspace with the HTML letters program's five tabs. It uses the same letters, numbers, settings and templates on the server as before.
