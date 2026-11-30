@@ -43,6 +43,7 @@ jobs:
         shell: pwsh
         run: |
           dart pub get
+          New-Item -ItemType Directory -Force ../build/PatientFlow-Server | Out-Null
           dart compile exe bin/server.dart -o ../build/PatientFlow-Server/hospital_server.exe
       - name: Package (exe + web + scripts + guides)
         shell: pwsh
