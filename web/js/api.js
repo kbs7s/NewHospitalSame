@@ -27,9 +27,27 @@ let onSignedOut = () => {};
 export function setSignedOutHandler(fn) { onSignedOut = fn; }
 
 // "View as this role": a read-only session opened in its own tab (?preview=token),
-// never kept in this browser's settings.
-const previewToken = new URLSearchParams(location.search).get('preview');
-const keep = (v) => { if (!previewToken) store.set('auth_token', v); };
+// never kept in this browser's settings. The token is moved out of the address
+// (so it is not left in the browser history) into this tab's session storage,
+// where a reload of the tab still finds it.
+const previewToken = (() => {
+  const params = new URLSearchParams(location.search);
+  let t = params.get('preview');
+  try {
+    if (t) sessionStorage.setItem('pf.preview_token', t);
+    else t = sessionStorage.getItem('pf.preview_token');
+  } catch { /* storage blocked: this visit only */ }
+  if (params.has('preview')) {
+    params.delete('preview');
+    const q = params.toString();
+    history.replaceState(null, '', location.pathname + (q ? `?${q}` : '') + location.hash);
+  }
+  return t;
+})();
+const keep = (v) => {
+  if (!previewToken) store.set('auth_token', v);
+  else if (v == null) try { sessionStorage.removeItem('pf.preview_token'); } catch { /* ignore */ }
+};
 
 export const api = {
   /** The page's own address: the server hands out this program. */

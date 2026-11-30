@@ -1,8 +1,14 @@
 // CSV files for Excel (app/lib/services/csv_export_service.dart): UTF-8 with a
 // byte-order mark so Arabic opens correctly; the browser saves it in Downloads.
+// A text cell starting with = + - @ (or a tab / carriage return) would run as
+// a formula when the file is opened in Excel (for example a patient name
+// typed as =HYPERLINK(...)): such text gets a leading ' so it stays text.
+// Numbers (amounts, negative balances) are written as they are.
 const esc = (v) => {
-  const t = v == null ? '' : String(v);
-  return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+  let t = v == null ? '' : String(v);
+  // (+ or - followed only by digits, such as +9647701234567 or -5,000, is a number, not a formula.)
+  if (typeof v !== 'number' && /^[=+\-@\t\r]/.test(t) && !/^[+-][\d.,\s]+$/.test(t)) t = `'${t}`;
+  return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
 };
 
 export function downloadCsv(name, headers, rows) {

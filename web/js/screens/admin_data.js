@@ -111,7 +111,6 @@ function profile(el, ctx) {
 // ---------------------------------------------------------------- printing
 function printing(el, ctx) {
   let settings = null;
-  let station = null;
   let jobs = [];
   let total = 0;
   let hasMore = false;
@@ -120,8 +119,8 @@ function printing(el, ctx) {
   const tone = (st) => ({ printed: 'success', failed: 'surgery', printing: 'floor' })[st] || 'warning';
   async function load() {
     try {
-      const [a, b, c] = await Promise.all([api.get('/api/print/settings'), api.get('/api/print/station'), api.page('/api/print/jobs', {}, 0, 50)]);
-      settings = a; station = b; jobs = c.items; total = c.total; hasMore = c.hasMore;
+      const [a, c] = await Promise.all([api.get('/api/print/settings'), api.page('/api/print/jobs', {}, 0, 50)]);
+      settings = a; jobs = c.items; total = c.total; hasMore = c.hasMore;
       draw();
     } catch (e) { put(body, h('div.empty', s.couldNotLoad(e.message))); }
   }
@@ -134,22 +133,19 @@ function printing(el, ctx) {
     return h('label.switch-row', h('div', h('div', title), hint ? h('div.muted', { style: { fontSize: '12.5px' } }, hint) : null), h('span.switch', cb, h('span.switch-track')));
   };
   function draw() {
-    const online = !!station?.online;
     put(body,
-      sectionCard({ title: s.printingAndPdfs, icon: 'print_outlined', children: [sw('printOnRegister', s.printOnRegister, s.printOnRegisterHint), sw('savePdfs', s.savePdfs, s.savePdfsHint), sw('whatsappOnRegister', s.whatsappOnRegister)] }),
-      h('div', { style: { height: '12px' } }),
-      sectionCard({ title: s.printStation, icon: 'print_rounded', children: [
-        h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } }, statusBadge(online ? s.stationOnline : s.stationOffline, online ? 'success' : 'surgery'), station?.queued > 0 ? statusBadge(s.waitingToPrint(station.queued), 'warning') : null),
-        station?.stationName ? h('div.muted', { style: { marginTop: '6px' } }, s.stationInfo(station.stationName, station.printerName || '-')) : null,
-        note(s.printStationHint)] }),
-      h('div', { style: { height: '12px' } }),
-      sectionCard({ title: s.recentPrintJobs, icon: 'history_rounded', children: [
+      sectionCard({ title: s.printingAndPdfs, icon: 'print_outlined', children: [sw('printOnRegister', s.printOnRegister, s.printOnRegisterHint), sw('whatsappOnRegister', s.whatsappOnRegister)] }),
+      // The print station and the server's PDF copies were Windows-app
+      // features; the browser prints on the printer of the PC in front of it.
+      // Earlier print jobs, if any, stay listed below.
+      total > 0 ? h('div', { style: { height: '12px' } }) : null,
+      total > 0 ? sectionCard({ title: s.recentPrintJobs, icon: 'history_rounded', children: [
         jobs.map((j) => h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 0', borderBottom: '1px solid var(--divider)' } },
           h('div', { style: { flex: 1, minWidth: 0 } }, h('div', { style: { fontSize: '13.5px' } }, [s.printKind(j.kind), j.ref, j.pid].filter(Boolean).join('  ·  ')),
             h('div.muted', { style: { fontSize: '12px' } }, [fmtDateTime(j.createdAt), s.byUser(j.createdBy || ''), j.error].filter(Boolean).join('  ·  '))),
           statusBadge(s.printJobStatus(j.status), tone(j.status), { dense: true }),
           j.status === 'failed' ? button(s.retry, { kind: 'text', small: true, onClick: async () => { try { await api.post(`/api/print/jobs/${j.id}/retry`, {}); } catch (e) { toast(s.actionFailed(e.message), 'error'); } load(); } }) : null)),
-        h('div.load-more-row', h('span.muted', { style: { fontSize: '12.5px' } }, s.showingOf(jobs.length, total)), hasMore ? button(s.loadMore, { kind: 'outlined', small: true, onClick: more }) : null)] }));
+        h('div.load-more-row', h('span.muted', { style: { fontSize: '12.5px' } }, s.showingOf(jobs.length, total)), hasMore ? button(s.loadMore, { kind: 'outlined', small: true, onClick: more }) : null)] }) : null);
   }
   put(body, spinner());
   load();

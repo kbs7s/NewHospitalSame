@@ -79,12 +79,13 @@ export function printFlow(children, { size, margin = 10, title = 'print', pageNu
 /** Prints the pages at `size` (mm) in a hidden frame. */
 export function printPages(pages, { size, title = 'print', pageCss = 'margin: 0;' } = {}) {
   const [w, hgt] = size;
+  const safeTitle = String(title).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const frame = document.createElement('iframe');
   Object.assign(frame.style, { position: 'fixed', right: '0', bottom: '0', width: '0', height: '0', border: '0', visibility: 'hidden' });
   document.body.append(frame);
   const doc = frame.contentDocument;
   doc.open();
-  doc.write(`<!DOCTYPE html><html lang="${isArabic() ? 'ar' : 'en'}"><head><meta charset="utf-8"><title>${title}</title><style>
+  doc.write(`<!DOCTYPE html><html lang="${isArabic() ? 'ar' : 'en'}"><head><meta charset="utf-8"><title>${safeTitle}</title><style>
 ${fontFaces()}
 @page { size: ${w}mm ${hgt}mm; ${pageCss} }
 html, body { margin: 0; padding: 0; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }

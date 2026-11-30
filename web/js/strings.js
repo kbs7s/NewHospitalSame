@@ -1180,7 +1180,7 @@ export function buildStrings(__t, isArabic) {
     get printingAndPdfs() { return __t(`Printing & PDFs`, `الطباعة وملفات PDF`); },
     get printingAndPdfsHint() { return __t(`Print station, saving PDFs on the server, what happens on registration`,           `محطة الطباعة، حفظ ملفات PDF على الخادم، وما يحدث عند التسجيل`); },
     get printOnRegister() { return __t(`Print the registration paper automatically`, `طباعة ورقة التسجيل تلقائياً`); },
-    get printOnRegisterHint() { return __t(`Printed on the main PC's printer, from any PC or phone.`,       `تُطبع على طابعة الحاسوب الرئيسي، من أي حاسوب أو هاتف.`); },
+    get printOnRegisterHint() { return __t(`The print window opens on the PC that registered the patient.`,       `تُفتح نافذة الطباعة على الحاسوب الذي سجّل المريض.`); },
     get savePdfs() { return __t(`Save a PDF of every paper on the server`, `حفظ نسخة PDF من كل ورقة على الخادم`); },
     get savePdfsHint() { return __t(`Registrations, documents, letters and receipts, in the data\\pdfs folder (included in backups).`,       `التسجيل والمستندات والكتب ووصولات القبض، في مجلد data\\pdfs (ضمن النسخ الاحتياطي).`); },
     get whatsappOnRegister() { return __t(`Offer the WhatsApp message after registering`, `عرض رسالة واتساب بعد التسجيل`); },
