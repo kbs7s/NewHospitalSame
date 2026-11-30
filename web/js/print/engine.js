@@ -46,11 +46,17 @@ export function page({ size, margin = 12, children, foot, overlay, font = 'Noto 
 
 /** Shows `pages` (elements made by page()) scaled to fit `width` px, for a live preview. */
 export function previewOf(pageEl, widthPx) {
-  const holder = h('div.print-preview');
-  const inner = h('div', { style: { transformOrigin: 'top left' } }, pageEl);
+  // The frame is laid out left to right and as wide as the page, so the page
+  // starts at its left edge and shrinks from there; in an Arabic (RTL) screen it
+  // would otherwise hang off the left side and be cut off. The page keeps its
+  // own direction (page() sets dir on it).
+  const holder = h('div.print-preview', { dir: 'ltr' });
+  const inner = h('div', { style: { transformOrigin: 'top left', width: 'max-content' } }, pageEl);
   holder.append(inner);
   const fit = () => {
-    const pw = pageEl.getBoundingClientRect().width / (parseFloat(inner.style.scale) || 1) || 1;
+    // offsetWidth/offsetHeight are the page's real size, not the scaled one
+    // (getBoundingClientRect would give the size after the previous scale).
+    const pw = pageEl.offsetWidth || 1;
     const avail = widthPx || holder.clientWidth || 400;
     const scale = Math.min(1, avail / pw);
     inner.style.transform = `scale(${scale})`;

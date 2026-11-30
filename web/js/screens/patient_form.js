@@ -173,7 +173,7 @@ export async function render(el, ctx) {
     liveSummary.replaceChildren(
       h('div.muted', { style: { fontWeight: 800, fontSize: '13px' } }, s.patientSummary),
       h('div.summary-who', avatar(f.name.trim() || '?', 46), h('b', f.name.trim() || '—')),
-      lines.map((l) => h('div.summary-line', icon('check_circle_rounded', 16, 'var(--success)'), h('span', l))),
+      ...lines.map((l) => h('div.summary-line', icon('check_circle_rounded', 16, 'var(--success)'), h('span', l))),
       saveButton());
   }
 
