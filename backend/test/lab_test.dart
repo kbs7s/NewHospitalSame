@@ -26,7 +26,12 @@ void main() {
   Future<String> login(String user, String pass) async {
     final r = await call('POST', '/api/login', body: {'username': user, 'password': pass});
     expect(r.statusCode, 200);
-    return (await json(r))['token'] as String;
+    final token = (await json(r))['token'] as String;
+    // 1.30.0: step-up right away (these tests reset passwords, delete
+    // users and refund); security_test.dart checks the gate itself.
+    final up = await call('POST', '/api/security/step-up', token: token, body: {'password': pass});
+    expect(up.statusCode, 200, reason: 'step-up $user');
+    return token;
   }
 
   Future<String> makeUser(String name, String role) async {
@@ -42,6 +47,7 @@ void main() {
 
   setUp(() async {
     appDb = AppDatabase.open(path: ':memory:');
+    appDb.putSetting('sec_passwordMinLength', '1');
     handler = buildHandler(appDb, SessionStore(appDb.db), logging: false);
     appDb.db.execute(
         "UPDATE users SET password_hash = ?, must_change_password = 0 WHERE username = 'admin';",

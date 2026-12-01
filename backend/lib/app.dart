@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
-import 'package:shelf_cors_headers/shelf_cors_headers.dart';
 
 import 'db.dart';
 import 'utils/server_log.dart';
@@ -48,15 +47,29 @@ import 'routes/change_routes.dart';
 import 'utils/approvals.dart';
 import 'utils/write_lock.dart';
 import 'utils/web_app.dart';
+import 'security/security.dart';
+import 'security/audit_chain.dart';
+import 'routes/security_routes.dart';
 
 /// Builds the full HTTP handler. Kept separate from bin/server.dart so
 /// tests can exercise the real API without opening a network port.
 /// When this server started, for the uptime in GET /api/health.
 DateTime? serverStartedAt;
 
+/// The security layer of each open database (1.30.0), for the server's
+/// own timers and for tests.
+final securityOf = Expando<Security>('security');
+
 Handler buildHandler(AppDatabase appDb, SessionStore sessions, {bool logging = true, WebApp? web}) {
   serverStartedAt ??= DateTime.now();
   ErrorLog.attach(appDb.db);
+  final security = securityOf[appDb] ??= Security(appDb, sessions);
+  appDb.backupKeyring = security.keyring;
+  appDb.encryptBackups = () => security.policy.boolOf('backupEncryption');
+  appDb.afterRestore = () {
+    SecurityAudit.ensureTable(appDb.db);
+    security.reinit();
+  };
   // authRoutes defines '/login', '/logout' and '/me' itself, so it is
   // mounted at '/api' (giving /api/login, /api/logout, /api/me).
   // An approved money change (1.17.0) is replayed through the API itself.
@@ -64,7 +77,8 @@ Handler buildHandler(AppDatabase appDb, SessionStore sessions, {bool logging = t
   Future<Response> replay(Request r) async => apiRouter.call(r);
   apiRouter = Router()
     ..get('/api/health', (Request request) => health(appDb))
-    ..mount('/api', authRoutes(appDb.db, sessions).call)
+    ..mount('/api', authRoutes(security).call)
+    ..mount('/api/security', securityRoutes(security).call)
     ..mount('/api/patients', patientRoutes(appDb).call)
     ..mount('/api/doctors', doctorRoutes(appDb.db).call)
     ..mount('/api/rooms', roomRoutes(appDb.db).call)
@@ -103,12 +117,23 @@ Handler buildHandler(AppDatabase appDb, SessionStore sessions, {bool logging = t
 
   var pipeline = const Pipeline();
   if (logging) pipeline = pipeline.addMiddleware(logRequestsToServerLog());
+  // 1.30.0: security headers, the origin check (instead of "allow every
+  // origin") and rate limits come first; then who is asking; then the
+  // forced password change / 2FA setup, the emergency lockdown and the
+  // step-up check, before any route runs.
   final api = pipeline
-      .addMiddleware(corsHeaders())
+      .addMiddleware(security.headers())
+      .addMiddleware(security.originGuard())
+      .addMiddleware(security.ipRateLimit())
       .addMiddleware(errorMiddleware())
       .addMiddleware(authMiddleware(sessions))
+      .addMiddleware(security.userRateLimit())
       .addMiddleware(errorUserTag())
       .addMiddleware(passwordChangeGate())
+      .addMiddleware(security.twoFactorEnrollGate())
+      .addMiddleware(security.lockdownGate())
+      .addMiddleware(security.stepUpGate())
+      .addMiddleware(security.auditTrail())
       .addMiddleware(writerGate())
       .addMiddleware(displayGate())
       .addMiddleware(theatreGate())
@@ -116,15 +141,18 @@ Handler buildHandler(AppDatabase appDb, SessionStore sessions, {bool logging = t
       .addMiddleware(previewGate())
       .addMiddleware(accessGate(appDb.db))
       // 1.24.1: saves from different devices one at a time (utils/write_lock.dart).
+      .addMiddleware(security.preDestructiveBackup())
       .addMiddleware(serializeWrites())
+      .addMiddleware(security.idempotency())
       .addMiddleware(approvalGate(appDb.db))
       .addHandler(apiRouter.call);
   if (web == null) return api;
   // 1.26.0: the browser version on every other path (no sign-in needed
   // for the program's own files; all data stays behind /api).
+  final webFiles = const Pipeline().addMiddleware(security.headers()).addHandler(web.call);
   return (Request request) {
     final path = request.url.path;
-    return path == 'api' || path.startsWith('api/') ? api(request) : web.call(request);
+    return path == 'api' || path.startsWith('api/') ? api(request) : webFiles(request);
   };
 }
 

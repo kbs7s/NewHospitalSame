@@ -23,6 +23,10 @@ class TestServer {
     appDb.db.execute(
         "UPDATE users SET password_hash = ?, must_change_password = 0 WHERE username = 'admin';",
         [Passwords.hash('admin-pw')]);
+    // 1.30.0: the older tests use short passwords, and their Admin does
+    // dangerous things (new accounts, restores) without entering the
+    // password again; security_test.dart checks the real defaults.
+    appDb.putSetting('sec_passwordMinLength', '1');
     s.admin = await s.login('admin', 'admin-pw');
     return s;
   }
@@ -45,7 +49,17 @@ class TestServer {
   Future<String> login(String user, String pass) async {
     final r = await call('POST', '/api/login', body: {'username': user, 'password': pass});
     expect(r.statusCode, 200, reason: 'login $user');
-    return (await json(r))['token'] as String;
+    final token = (await json(r))['token'] as String;
+    // 1.30.0: the older tests do step-up actions (refunds, accounts)
+    // right after signing in; security_test.dart checks the gate itself.
+    await stepUp(token, pass);
+    return token;
+  }
+
+  /// Re-enters [password] so [token] can do step-up actions for a while.
+  Future<void> stepUp(String token, String password) async {
+    final r = await call('POST', '/api/security/step-up', token: token, body: {'password': password});
+    expect(r.statusCode, 200, reason: 'step-up: ${await r.readAsString()}');
   }
 
   Future<String> makeUser(String name, String role) async {

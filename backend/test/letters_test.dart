@@ -199,7 +199,7 @@ void main() {
       s.appDb.setBackupDir(dir.path);
       final l = await incoming();
       await ok(await upload(l['id'] as int, pdf), 201);
-      final backup = s.appDb.createBackup();
+      final backup = await s.appDb.createBackup();
       final copies = Directory('${dir.path}/files/letters/${l['id']}').listSync();
       expect(copies, hasLength(1));
 
@@ -208,7 +208,7 @@ void main() {
       await s.appDb.restoreBackup(File(backup).uri.pathSegments.last);
       expect(Directory('${s.appDb.dataDir}/files/letters/${l['id']}').listSync(), hasLength(1));
       // A second backup doesn't copy the same file again.
-      s.appDb.createBackup();
+      await s.appDb.createBackup();
       expect(Directory('${dir.path}/files/letters/${l['id']}').listSync(), hasLength(1));
     });
   });

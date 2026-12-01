@@ -3,7 +3,7 @@
 import { store } from './store.js';
 import { errorText, isArabic } from './i18n.js';
 
-export const APP_VERSION = '1.29.2';
+export const APP_VERSION = '1.30.0';
 const TIMEOUT = 15000;
 
 export class ApiError extends Error {
@@ -25,6 +25,21 @@ export class ApprovalPending extends Error {
 
 let onSignedOut = () => {};
 export function setSignedOutHandler(fn) { onSignedOut = fn; }
+
+// 1.30.0: the security layer's dialogs, set by app.js.
+//  stepUp(params) → true once the password (and code) were accepted;
+//  twoFactor() → { code } or { recoveryCode }, or null if cancelled;
+//  twoFactorSetup() → opens the "My security" page.
+const hooks = { stepUp: null, twoFactor: null, twoFactorSetup: null };
+export function setSecurityHooks(h) { Object.assign(hooks, h); }
+
+/** A random key for one change (works on plain-HTTP LAN pages too, where
+ *  crypto.randomUUID is not available). */
+export function newKey() {
+  const b = new Uint8Array(16);
+  crypto.getRandomValues(b);
+  return 'w' + Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+}
 
 // "View as this role": a read-only session opened in its own tab (?preview=token),
 // never kept in this browser's settings. The token is moved out of the address
@@ -63,13 +78,17 @@ export const api = {
     store.set('server_url', u === location.origin ? null : u);
   },
 
-  async request(method, path, { body, query, background, raw } = {}) {
+  async request(method, path, { body, query, background, raw, idempotencyKey, retried } = {}) {
     const url = new URL(this.base + path);
     if (query) for (const [k, v] of Object.entries(query)) if (v != null && v !== '') url.searchParams.set(k, v);
     const headers = { 'X-App-Version': APP_VERSION, 'X-App-Platform': 'web' };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (this.token) headers.Authorization = `Bearer ${this.token}`;
     if (background) headers['X-Background-Refresh'] = '1';
+    // 1.30.0: every change carries a one-time key, so a double click or a
+    // repeated request (e.g. a payment) is done once by the server.
+    const key = method === 'GET' ? null : (idempotencyKey || newKey());
+    if (key) headers['Idempotency-Key'] = key;
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), TIMEOUT);
     let res;
@@ -88,7 +107,14 @@ export const api = {
     if (!res.ok) {
       const code = data && data.code;
       const msg = errorText(code, data && data.params, (data && data.error) || `HTTP ${res.status}`);
-      if (res.status === 401 && path !== '/api/login') {
+      // 1.30.0: dangerous actions ask for the password again, then go on.
+      if (res.status === 403 && code === 'step_up_required' && hooks.stepUp && !retried) {
+        if (await hooks.stepUp((data && data.params) || {})) {
+          return this.request(method, path, { body, query, background, raw, idempotencyKey: key, retried: true });
+        }
+      }
+      if (res.status === 403 && code === 'two_factor_setup_required' && hooks.twoFactorSetup) hooks.twoFactorSetup();
+      if (res.status === 401 && path !== '/api/login' && path !== '/api/login/2fa') {
         this.token = null;
         keep(null);
         onSignedOut();
@@ -124,7 +150,18 @@ export const api = {
   },
 
   async login(username, password) {
-    const data = await this.post('/api/login', { username, password });
+    let data = await this.post('/api/login', { username, password });
+    // 1.30.0: two-step sign-in: the authenticator code (or a recovery code).
+    while (data && data.twoFactorRequired) {
+      const answer = hooks.twoFactor ? await hooks.twoFactor() : null;
+      if (!answer) throw new ApiError(0, isArabic() ? 'أُلغي الدخول' : 'Sign-in cancelled', 'cancelled');
+      try {
+        data = await this.post('/api/login/2fa', { challenge: data.challenge, ...answer });
+      } catch (e) {
+        if (e.code !== 'two_factor_invalid') throw e;
+        if (hooks.twoFactor) hooks.twoFactor.lastError = e.message;
+      }
+    }
     this.token = data.token;
     keep(data.token);
     return data.user;

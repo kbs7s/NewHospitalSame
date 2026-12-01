@@ -25,6 +25,30 @@ The browser version has a new look: a split-screen sign-in, a new shell and side
 - **Tested on the real server:** admin, nurse and reception, in Arabic and English, through every department and page (45 for admin), with no errors.
 - **Preview without the hospital server:** `npm install && npm start` runs `server.js`, a **demo** server with made-up data, on port 3000, as AI Studio does. It is only for previewing the design. It is not part of the server package, and it must never be used in place of `hospital_server.exe`.
 
+## Version 1.30.0: security hardening and disaster recovery
+
+The "Enterprise Security Hardening & Disaster Recovery" request (called 3.3.4 there).
+
+- **Reports:**
+  - What was found: [SECURITY_ASSESSMENT.md](SECURITY_ASSESSMENT.md)
+  - What was done, layer by layer, with tests and the risks that remain: [SECURITY_REPORT.md](SECURITY_REPORT.md)
+  - How to recover: [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md)
+- **Security Center** (Admin → Admin tools): the real state of every protection, emergency lockdown, backup keys (export, new key, import), restore test, security-log check, policy, signed-in devices, 2FA reset.
+- **My security** (account menu, every user):
+  - Two-step sign-in with an authenticator app (QR code, 10 recovery codes).
+  - Your signed-in devices, and signing one out.
+  - Emergency access (break-glass) with a written reason.
+- **Stronger by default:**
+  - Session tokens stored only as hashes; sessions end after 72 h at most.
+  - Growing delay and a temporary block for password guessing from one device.
+  - Request limits; strict browser headers (CSP); only this server's own pages can call it.
+  - Passwords at least 8 characters.
+  - Dangerous actions ask for the password again.
+  - Payments and deposits are never taken twice.
+  - Backups encrypted, checked and restore-tested; a safety backup before every delete.
+  - A hash-chained security log that cannot be edited.
+- **After updating:** open the Security Center and press **Export backup keys**. Keep the file on a USB stick in a safe; without it, encrypted backups cannot be opened on another PC. Then turn on two-step sign-in for each Admin.
+
 ## Version 1.29.2: load-tested — 500 patients, 9 devices, a mini-PC
 
 The server was tested as the hospital will use it: 9 devices at once, on 2 CPU cores, with 500 patients and then with several years of data. It also ran through a burst of 20× real use with backups, and a power cut. There were no server errors, and 95% of requests answered within 0.2 s. See **LOAD_TEST.md**.

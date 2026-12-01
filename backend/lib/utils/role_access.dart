@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'package:shelf/shelf.dart';
 import 'package:sqlite3/sqlite3.dart';
 import '../models/user.dart';
-import 'sessions.dart' show apiError;
+import 'sessions.dart' show apiError, breakGlassRead;
 
 /// Admin's switches for what each role may use (1.12.0). Every role has
 /// its usual tabs and sections on by default; Admin can turn any of
@@ -118,7 +118,7 @@ Middleware accessGate(Database db) {
   return (Handler inner) {
     return (Request request) {
       final user = request.context['user'] as AppUser?;
-      if (user != null && user.role != 'Admin') {
+      if (user != null && user.role != 'Admin' && !breakGlassRead(request)) {
         final f = blockedFeature(db, user.role, request.url.path, request.method);
         if (f != null) {
           return apiError(403, 'feature_off', 'Admin has turned this off for your role', {'feature': f});

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 // Load test of the whole server (1.29.2): 500 patients, then 9 devices
 // (reception, nurse, doctor, lab, pharmacy, billing, theatre, letters,
 // radiology) working at the same time for DURATION seconds. It reports
@@ -27,7 +28,10 @@ async function call(m, p, body, tok, { expect } = {}) {
   const t0 = performance.now();
   let s = 0; let j = null; let text = '';
   try {
-    const r = await fetch(B + p, { method: m, headers: { 'content-type': 'application/json', 'x-app-version': '1.29.2', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    // 1.30.0: every change carries a one-time Idempotency-Key, as the browser does.
+    const headers = { 'content-type': 'application/json', 'x-app-version': '1.30.0', ...(tok ? { authorization: 'Bearer ' + tok } : {}) };
+    if (m !== 'GET') headers['idempotency-key'] = 'lt' + randomUUID().replace(/-/g, '');
+    const r = await fetch(B + p, { method: m, headers, body: body ? JSON.stringify(body) : undefined });
     s = r.status; text = await r.text();
     try { j = JSON.parse(text); } catch { j = text; }
   } catch (e) { s = 0; text = String(e.message); }
@@ -60,12 +64,14 @@ async function setup() {
   }
   await call('POST', '/api/users/me/password', { currentPassword: 'admin123', newPassword: 'admin-pass' }, admin);
   admin = await login('admin', 'admin-pass');
+  // 1.30.0: creating accounts needs the password again (step-up).
+  await call('POST', '/api/security/step-up', { password: 'admin-pass' }, admin);
   const roles = { recep: 'Reception', nurse: 'Nurse', doc: 'Doctor', lab: 'Lab', pharm: 'Pharmacist', bill: 'Billing', theat: 'Theatre', writer: 'Writer', rad: 'Radiology' };
   const tok = { admin };
   for (const [u, role] of Object.entries(roles)) {
-    await call('POST', '/api/users', { username: u, password: 'pw12', role }, admin);
-    const t = await login(u, 'pw12');
-    await call('POST', '/api/users/me/password', { currentPassword: 'pw12', newPassword: `${u}-pass1` }, t);
+    await call('POST', '/api/users', { username: u, password: 'first-pw12', role }, admin);
+    const t = await login(u, 'first-pw12');
+    await call('POST', '/api/users/me/password', { currentPassword: 'first-pw12', newPassword: `${u}-pass1` }, t);
     tok[u] = await login(u, `${u}-pass1`);
   }
   for (let f = 1; f <= 3; f++) for (let r = 1; r <= 12; r++) await call('POST', '/api/rooms', { roomNumber: `${f}${String(r).padStart(2, '0')}`, floor: String(f), bedCount: 4, dailyRate: 50000 }, admin);

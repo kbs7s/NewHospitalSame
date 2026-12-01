@@ -35,7 +35,12 @@ void main() {
   Future<String> login(String user, String pass) async {
     final r = await call('POST', '/api/login', body: {'username': user, 'password': pass});
     expect(r.statusCode, 200, reason: 'login $user');
-    return (await json(r))['token'] as String;
+    final token = (await json(r))['token'] as String;
+    // 1.30.0: step-up right away (these tests reset passwords, delete
+    // users and refund); security_test.dart checks the gate itself.
+    final up = await call('POST', '/api/security/step-up', token: token, body: {'password': pass});
+    expect(up.statusCode, 200, reason: 'step-up $user');
+    return token;
   }
 
   Future<String> makeUser(String admin, String name, String role) async {
@@ -56,6 +61,7 @@ void main() {
 
   setUp(() {
     appDb = AppDatabase.open(path: ':memory:');
+    appDb.putSetting('sec_passwordMinLength', '1');
     sessions = SessionStore(appDb.db);
     handler = buildHandler(appDb, sessions, logging: false);
     // The seeded admin/admin123 must change password before doing
@@ -269,6 +275,7 @@ void main() {
       final t = data['token'] as String;
       expect((await call('GET', '/api/patients', token: t)).statusCode, 403);
 
+      appDb.putSetting('sec_passwordMinLength', '4');
       final weak = await call('POST', '/api/users/me/password',
           token: t, body: {'currentPassword': 'temp1234', 'newPassword': 'ab'});
       expect((await json(weak))['code'], 'too_short');
@@ -348,7 +355,7 @@ void main() {
     test('sessions expire after 12 hours of inactivity', () async {
       final t = await login('admin', adminPw);
       void idle(String ago) => appDb.db.execute(
-          "UPDATE sessions SET last_seen = datetime('now', ?) WHERE token = ?;", [ago, t]);
+          "UPDATE sessions SET last_seen = datetime('now', ?) WHERE token = ?;", [ago, SessionStore.hashToken(t)]);
 
       idle('-11 hours');
       expect((await call('GET', '/api/me', token: t)).statusCode, 200);
@@ -360,20 +367,20 @@ void main() {
     test('background auto-refresh does not keep a session alive', () async {
       final t = await login('admin', adminPw);
       appDb.db.execute(
-          "UPDATE sessions SET last_seen = datetime('now', '-11 hours') WHERE token = ?;", [t]);
+          "UPDATE sessions SET last_seen = datetime('now', '-11 hours') WHERE token = ?;", [SessionStore.hashToken(t)]);
       final r = await handler(Request('GET', Uri.parse('http://localhost/api/patients'),
           headers: {'authorization': 'Bearer $t', 'x-background-refresh': '1'}));
       expect(r.statusCode, 200);
       final lastSeen = appDb.db.select(
           "SELECT last_seen < datetime('now', '-10 hours') AS stale FROM sessions WHERE token = ?;",
-          [t]).first['stale'];
+          [SessionStore.hashToken(t)]).first['stale'];
       expect(lastSeen, 1);
     });
 
     test('purgeExpired removes idle sessions', () async {
       final t = await login('admin', adminPw);
       appDb.db.execute(
-          "UPDATE sessions SET last_seen = datetime('now', '-13 hours') WHERE token = ?;", [t]);
+          "UPDATE sessions SET last_seen = datetime('now', '-13 hours') WHERE token = ?;", [SessionStore.hashToken(t)]);
       sessions.purgeExpired();
       expect(appDb.db.select('SELECT * FROM sessions;'), isEmpty);
     });
@@ -525,7 +532,7 @@ void main() {
     final dir = await Directory.systemTemp.createTemp('hospital_test_');
     final db = AppDatabase.open(path: '${dir.path}/h.db', keepBackups: 2);
     for (var i = 0; i < 4; i++) {
-      db.createBackup();
+      await db.createBackup();
       await Future<void>.delayed(const Duration(milliseconds: 20));
     }
     expect(db.listBackups().length, 2);

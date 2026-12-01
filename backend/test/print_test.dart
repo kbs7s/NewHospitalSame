@@ -95,7 +95,7 @@ void main() {
       addTearDown(() => dir.delete(recursive: true));
       s.appDb.setBackupDir(dir.path);
       final rel = (await ok(await send(pdf, print: false), 201))['archived'] as String;
-      s.appDb.createBackup();
+      await s.appDb.createBackup();
       expect(File('${dir.path}/$rel').readAsBytesSync(), pdf);
       expect(AppDatabase.fileFolders, contains('pdfs'));
     });

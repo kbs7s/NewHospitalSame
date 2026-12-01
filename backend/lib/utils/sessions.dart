@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:io';
+import 'package:crypto/crypto.dart';
 import 'package:shelf/shelf.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:uuid/uuid.dart';
@@ -20,20 +22,33 @@ import 'error_log.dart';
 /// answered but don't count as activity, so a screen left open on a
 /// board doesn't keep the session alive forever.
 ///
-/// This is intentionally lightweight because the server only runs on
-/// the hospital's own trusted local network. If it is ever exposed to
-/// the public internet, add HTTPS and a stronger token scheme.
+/// 1.30.0 hardening:
+///  - only a SHA-256 of each token is stored (`hashed = 1`), so the
+///    database file or a backup no longer lets anyone sign in; tokens
+///    from older versions are converted at startup without signing
+///    anyone out;
+///  - an absolute lifetime ([absoluteLifetime], default 72 h) on top of
+///    the idle timeout;
+///  - the device's address and browser are kept so a user (or Admin)
+///    can see and sign out each device;
+///  - per session: when the password was last re-entered (step-up) and
+///    an active break-glass grant.
 class SessionStore {
   final Database db;
-  final Duration idleTimeout;
+  Duration idleTimeout;
+  Duration absoluteLifetime;
   final _uuid = const Uuid();
 
   String get _cutoff => '-${idleTimeout.inSeconds} seconds';
+  String get _absCutoff => '-${absoluteLifetime.inSeconds} seconds';
 
-  SessionStore(this.db, {this.idleTimeout = const Duration(hours: 12)}) {
+  SessionStore(this.db,
+      {this.idleTimeout = const Duration(hours: 12), this.absoluteLifetime = const Duration(hours: 72)}) {
     _ensureTable();
     purgeExpired();
   }
+
+  static String hashToken(String token) => sha256.convert(utf8.encode(token)).toString();
 
   /// Signs everyone out — used after a database restore, which brings
   /// back whatever sessions existed when that backup was taken (and an
@@ -56,28 +71,60 @@ class SessionStore {
     // now"); preview_role = an Admin viewing the app as that role, read
     // only.
     final cols = {for (final c in db.select('PRAGMA table_info(sessions);')) c['name']};
-    if (!cols.contains('last_ping')) db.execute('ALTER TABLE sessions ADD COLUMN last_ping TEXT;');
-    if (!cols.contains('preview_role')) db.execute('ALTER TABLE sessions ADD COLUMN preview_role TEXT;');
+    for (final c in [
+      ('last_ping', 'TEXT'), ('preview_role', 'TEXT'),
+      // 1.30.0
+      ('hashed', 'INTEGER NOT NULL DEFAULT 0'), ('ip', 'TEXT'), ('user_agent', 'TEXT'),
+      ('step_up_at', 'TEXT'), ('break_glass_until', 'TEXT'), ('break_glass_reason', 'TEXT'),
+    ]) {
+      if (!cols.contains(c.$1)) db.execute('ALTER TABLE sessions ADD COLUMN ${c.$1} ${c.$2};');
+    }
+    // Tokens kept in plain text by older versions: store their hash
+    // instead (the devices keep working, they send the same token).
+    final plain = db.select('SELECT token FROM sessions WHERE hashed = 0;');
+    if (plain.isNotEmpty) {
+      db.execute('BEGIN;');
+      try {
+        for (final r in plain) {
+          db.execute('UPDATE sessions SET token = ?, hashed = 1 WHERE token = ?;', [hashToken(r['token'] as String), r['token']]);
+        }
+        db.execute('COMMIT;');
+      } catch (_) {
+        db.execute('ROLLBACK;');
+        rethrow;
+      }
+    }
   }
 
-  String createSession(AppUser user, {String? previewRole}) {
+  /// Sessions whose token is still stored in plain text (0 after 1.30.0).
+  int get plainTokenCount => db.select('SELECT COUNT(*) AS n FROM sessions WHERE hashed = 0;').first['n'] as int;
+
+  String createSession(AppUser user, {String? previewRole, String? ip, String? userAgent}) {
     final token = _uuid.v4();
-    db.execute('INSERT INTO sessions (token, user_id, preview_role, last_ping) VALUES (?, ?, ?, datetime(\'now\'));',
-        [token, user.id, previewRole]);
+    db.execute(
+        'INSERT INTO sessions (token, user_id, preview_role, last_ping, hashed, ip, user_agent) '
+        "VALUES (?, ?, ?, datetime('now'), 1, ?, ?);",
+        [hashToken(token), user.id, previewRole, ip, userAgent == null || userAgent.length <= 300 ? userAgent : userAgent.substring(0, 300)]);
     return token;
   }
 
   /// The user for [token], or null if it is unknown or idle too long.
   /// [touch] = false checks the token without counting as activity.
-  AppUser? userFor(String token, {bool touch = true}) {
+  AppUser? userFor(String token, {bool touch = true}) => lookup(token, touch: touch)?.user;
+
+  /// The session for [token] with its user, or null.
+  SessionInfo? lookup(String token, {bool touch = true}) {
+    final key = hashToken(token);
     final rows = db.select('''
-      SELECT u.id, u.username, u.role, u.must_change_password, s.preview_role,
+      SELECT s.rowid AS sid, u.id, u.username, u.role, u.must_change_password, s.preview_role,
+        s.step_up_at, s.break_glass_until, s.break_glass_reason, s.created_at,
         s.last_seen < datetime('now', '-30 seconds') AS seen_old,
         COALESCE(s.last_ping, '') < datetime('now', '-30 seconds') AS ping_old
       FROM sessions s
       JOIN users u ON u.id = s.user_id
-      WHERE s.token = ? AND s.last_seen >= datetime('now', ?) AND COALESCE(u.disabled, 0) = 0;
-    ''', [token, _cutoff]);
+      WHERE s.token = ? AND s.last_seen >= datetime('now', ?) AND s.created_at >= datetime('now', ?)
+        AND COALESCE(u.disabled, 0) = 0;
+    ''', [key, _cutoff, _absCutoff]);
     if (rows.isEmpty) return null;
     // 1.24.1: written at most every 30 seconds per device. Every request
     // used to save here, and with 40 phones and PCs refreshing, those
@@ -89,32 +136,117 @@ class SessionStore {
           touch
               ? "UPDATE sessions SET last_seen = datetime('now'), last_ping = datetime('now') WHERE token = ?;"
               : "UPDATE sessions SET last_ping = datetime('now') WHERE token = ?;",
-          [token]);
+          [key]);
     }
     final r = rows.first;
     final preview = r['preview_role'] as String?;
     // A preview session is an Admin seeing another role's screens.
-    if (preview != null && r['role'] == 'Admin') {
-      return AppUser(id: r['id'] as int, username: r['username'] as String, role: preview, preview: true);
-    }
-    return AppUser.fromRow(r);
+    final user = preview != null && r['role'] == 'Admin'
+        ? AppUser(id: r['id'] as int, username: r['username'] as String, role: preview, preview: true)
+        : AppUser.fromRow(r);
+    return SessionInfo(
+      id: r['sid'] as int,
+      user: user,
+      stepUpAt: _utc(r['step_up_at']),
+      breakGlassUntil: _utc(r['break_glass_until']),
+      breakGlassReason: r['break_glass_reason'] as String?,
+    );
   }
 
-  void revoke(String token) => db.execute('DELETE FROM sessions WHERE token = ?;', [token]);
+  static DateTime? _utc(Object? v) => v == null ? null : DateTime.tryParse('${v}Z');
+
+  void revoke(String token) => db.execute('DELETE FROM sessions WHERE token = ?;', [hashToken(token)]);
 
   /// Logs a user out everywhere (used when their password is reset by
   /// Admin or their account is deleted).
   void revokeAllFor(int userId, {String? exceptToken}) => db.execute(
         'DELETE FROM sessions WHERE user_id = ? AND token != ?;',
-        [userId, exceptToken ?? ''],
+        [userId, exceptToken == null ? '' : hashToken(exceptToken)],
       );
 
+  /// Signs out one device by its session number. [userId] limits it to
+  /// that user's own sessions. Returns whether one was removed.
+  bool revokeById(int sessionId, {int? userId}) {
+    db.execute('DELETE FROM sessions WHERE rowid = ?${userId == null ? '' : ' AND user_id = ?'};',
+        [sessionId, if (userId != null) userId]);
+    return db.updatedRows > 0;
+  }
+
+  /// Signs out everyone except [exceptToken] (emergency lockdown).
+  int revokeEveryone({String? exceptToken}) {
+    db.execute('DELETE FROM sessions WHERE token != ?;', [exceptToken == null ? '' : hashToken(exceptToken)]);
+    return db.updatedRows;
+  }
+
+  /// Active sessions (devices), newest first; [userId] = one user's.
+  List<Map<String, Object?>> list({int? userId, String? currentToken}) {
+    final cur = currentToken == null ? null : hashToken(currentToken);
+    return [
+      for (final r in db.select('''
+        SELECT s.rowid AS sid, s.token, u.username, u.role, s.preview_role, s.ip, s.user_agent, s.created_at,
+          COALESCE(s.last_ping, s.last_seen) AS last_seen, s.break_glass_until
+        FROM sessions s JOIN users u ON u.id = s.user_id
+        WHERE s.last_seen >= datetime('now', ?) AND s.created_at >= datetime('now', ?) ${userId == null ? '' : 'AND s.user_id = ?'}
+        ORDER BY COALESCE(s.last_ping, s.last_seen) DESC;
+      ''', [_cutoff, _absCutoff, if (userId != null) userId]))
+        {
+          'id': r['sid'], 'username': r['username'], 'role': r['role'], 'preview': r['preview_role'] != null,
+          'ip': r['ip'], 'userAgent': r['user_agent'], 'createdAt': r['created_at'], 'lastSeen': r['last_seen'],
+          'breakGlassUntil': r['break_glass_until'],
+          'current': r['token'] == cur,
+        }
+    ];
+  }
+
+  void markStepUp(String token) =>
+      db.execute("UPDATE sessions SET step_up_at = datetime('now') WHERE token = ?;", [hashToken(token)]);
+
+  void setBreakGlass(String token, Duration? length, String? reason) => db.execute(
+      'UPDATE sessions SET break_glass_until = ${length == null ? 'NULL' : "datetime('now', ?)"}, break_glass_reason = ? WHERE token = ?;',
+      [if (length != null) '+${length.inSeconds} seconds', reason, hashToken(token)]);
+
   void purgeExpired() => db.execute(
-      "DELETE FROM sessions WHERE last_seen < datetime('now', ?);", [_cutoff]);
+      "DELETE FROM sessions WHERE last_seen < datetime('now', ?) OR created_at < datetime('now', ?);", [_cutoff, _absCutoff]);
+}
+
+/// One signed-in device, as found by [SessionStore.lookup].
+class SessionInfo {
+  final int id;
+  final AppUser user;
+  final DateTime? stepUpAt;
+  final DateTime? breakGlassUntil;
+  final String? breakGlassReason;
+  SessionInfo({required this.id, required this.user, this.stepUpAt, this.breakGlassUntil, this.breakGlassReason});
+
+  bool get breakGlassActive => breakGlassUntil != null && breakGlassUntil!.isAfter(DateTime.now().toUtc());
+}
+
+/// The device's address as the server sees it (no proxy on a LAN).
+String? clientIp(Request request) {
+  final info = request.context['shelf.io.connection_info'];
+  if (info is HttpConnectionInfo) return info.remoteAddress.address;
+  return null;
+}
+
+/// 1.30.0: every role reaches its own security screens (2FA, devices,
+/// step-up, break-glass); the Admin-only ones check the role themselves.
+bool ownSecurityPath(String path) => path.startsWith('api/security/');
+
+/// 1.30.0: break-glass — a clinical user who gave a written reason may
+/// read patient records for 30 minutes even where their role's screens
+/// stop at their own department. Reading only; every record opened is
+/// written to the security log (see Security.auditTrail).
+bool breakGlassRead(Request request) {
+  final s = request.context['session'] as SessionInfo?;
+  return s != null &&
+      s.breakGlassActive &&
+      request.method == 'GET' &&
+      (request.url.path == 'api/patients' || request.url.path.startsWith('api/patients/'));
 }
 
 /// Shelf middleware: reads `Authorization: Bearer <token>`, looks up
-/// the user, and stashes it on the request context as 'user'.
+/// the user, and stashes it on the request context as 'user' (and the
+/// session as 'session').
 /// Routes that require a logged-in user should read
 /// `request.context['user']` and return 401 if it's null.
 Middleware authMiddleware(SessionStore sessions) {
@@ -122,8 +254,8 @@ Middleware authMiddleware(SessionStore sessions) {
     return (Request request) {
       final token = bearerToken(request);
       final background = request.headers['x-background-refresh'] == '1';
-      final user = token == null ? null : sessions.userFor(token, touch: !background);
-      final updatedRequest = request.change(context: {'user': user});
+      final session = token == null ? null : sessions.lookup(token, touch: !background);
+      final updatedRequest = request.change(context: {'user': session?.user, 'session': session});
       return innerHandler(updatedRequest);
     };
   };
@@ -189,6 +321,7 @@ Middleware writerGate() {
       final path = request.url.path;
       if (user != null &&
           user.role == 'Writer' &&
+          !ownSecurityPath(path) &&
           !_writerPaths.contains(path) &&
           path != 'api/letters' &&
           !path.startsWith('api/letters/') &&
@@ -225,6 +358,7 @@ Middleware displayGate() {
       final user = request.context['user'] as AppUser?;
       if (user != null &&
           user.role == 'Display' &&
+          !ownSecurityPath(request.url.path) &&
           (!_displayPaths.contains(request.url.path) ||
               (request.url.path == 'api/display/settings' && request.method != 'GET'))) {
         return forbidden();
@@ -258,6 +392,8 @@ Middleware theatreGate() {
       final path = request.url.path;
       if (user != null &&
           user.role == 'Theatre' &&
+          !ownSecurityPath(path) &&
+          !breakGlassRead(request) &&
           !_theatrePaths.contains(path) &&
           path != 'api/theatre' &&
           !path.startsWith('api/theatre/') &&
@@ -279,6 +415,8 @@ Middleware pharmacyGate() {
       final path = request.url.path;
       if (user != null &&
           user.role == 'Pharmacist' &&
+          !ownSecurityPath(path) &&
+          !breakGlassRead(request) &&
           !_theatrePaths.contains(path) &&
           path != 'api/pharmacy' &&
           !path.startsWith('api/pharmacy/') &&

@@ -1,0 +1,18 @@
+# 1.30.0: weekly checks for updated components. Dependabot only opens pull
+# requests; nothing is installed until the update passes the tests in CI
+# and someone merges it (major versions need compatibility testing first).
+version: 2
+updates:
+  - package-ecosystem: "pub"
+    directory: "/backend"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "monthly"

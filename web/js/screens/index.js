@@ -79,6 +79,9 @@ export const SCREENS = {
   'hospital-profile': () => import('./admin_data.js'),
   'admin-printing': () => import('./admin_data.js'),
   'admin-backup': () => import('./admin_data.js'),
+  // 1.30.0
+  'my-security': () => import('./security.js'),
+  'security-center': () => import('./security.js'),
   'error-log': () => import('./admin_data.js'),
   'reports': () => import('./admin_data.js'),
   'admin-tools': () => import('./admin.js'),

@@ -5,6 +5,7 @@ import '../db.dart';
 import '../models/user.dart';
 import '../utils/sessions.dart';
 import '../utils/notify.dart';
+import '../security/audit_chain.dart';
 
 const _json = {'content-type': 'application/json'};
 
@@ -49,7 +50,9 @@ Router backupRoutes(AppDatabase appDb, SessionStore sessions) {
     final denied = adminOnly(request);
     if (denied != null) return denied;
     try {
-      final path = appDb.createBackup();
+      final path = await appDb.createBackup();
+      SecurityAudit.record(appDb.db, 'BACKUP_CREATED', actor: (request.context['user'] as AppUser).username,
+          ip: clientIp(request), target: path.split(RegExp(r'[\\/]')).last);
       return Response.ok(jsonEncode({'ok': true, 'path': path}), headers: _json);
     } catch (e) {
       notifyRoles(appDb.db, 'backup_failed', params: {'error': '$e'});
@@ -73,8 +76,13 @@ Router backupRoutes(AppDatabase appDb, SessionStore sessions) {
       return badRequest('Restore must be confirmed', code: 'restore_not_confirmed');
     }
     try {
+      final actor = (request.context['user'] as AppUser).username;
       final safety = await appDb.restoreBackup(name);
       sessions.resetAll();
+      // The restored database has the backup's own security log: record
+      // the restore in it, so the chain shows what happened.
+      SecurityAudit.record(appDb.db, 'BACKUP_RESTORED', actor: actor, ip: clientIp(request), target: name,
+          detail: {'safetyBackup': safety.split(RegExp(r'[\\/]')).last});
       return Response.ok(jsonEncode({'ok': true, 'restored': name, 'safetyBackup': safety}),
           headers: _json);
     } on BackupException catch (e) {

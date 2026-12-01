@@ -12,6 +12,7 @@ import 'package:hospital_backend/utils/tls.dart';
 import 'package:hospital_backend/version.dart';
 import 'package:hospital_backend/utils/notify.dart';
 import 'package:hospital_backend/utils/web_app.dart';
+import 'package:hospital_backend/security/audit_chain.dart';
 
 /// Hospital Patient Flow — local network backend server.
 ///
@@ -127,17 +128,24 @@ Future<void> _run(List<String> arguments) async {
   // after it starts.
   if (backupHours > 0) {
     ServerLog.info('Automatic backups every $backupHours h → ${appDb.backupDirPath}');
-    void maybeBackup() {
+    var running = false;
+    Future<void> maybeBackup() async {
+      if (running) return;
+      running = true;
       try {
         final last = appDb.lastBackupTime();
         if (last == null ||
             DateTime.now().difference(last) >= Duration(hours: backupHours)) {
-          final path = appDb.createBackup();
-          ServerLog.info('[backup] saved $path');
+          final path = await appDb.createBackup();
+          ServerLog.info('[backup] saved and verified $path');
+          SecurityAudit.record(appDb.db, 'BACKUP_AUTO', target: path.split(RegExp(r'[\\/]')).last);
         }
       } catch (e, st) {
         ServerLog.error('[backup] FAILED', e, st);
+        SecurityAudit.record(appDb.db, 'BACKUP_AUTO', outcome: 'failed', detail: {'error': '$e'});
         notifyRoles(appDb.db, 'backup_failed', params: {'error': '$e'});
+      } finally {
+        running = false;
       }
     }
 

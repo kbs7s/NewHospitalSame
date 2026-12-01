@@ -99,7 +99,7 @@ void main() {
     final settings = await s.json(await s.call('GET', '/api/notifications/settings', token: s.admin)) as Map;
     // 25 in 1.10, 8 more in 1.11, 2 in 1.13; 1.16 retired the clinic's
     // two; 1.17 added the money changes' two; 1.20 the payment requests.
-    expect((settings['types'] as List).length, 36);
+    expect((settings['types'] as List).length, 37);
     expect((await s.call('GET', '/api/notifications/settings', token: t['desk'])).statusCode, 403);
     expect((await s.call('PUT', '/api/notifications/settings', token: s.admin, body: {'nope': false})).statusCode, 400);
     await s.call('PUT', '/api/notifications/settings', token: s.admin, body: {'patient_admitted': false});

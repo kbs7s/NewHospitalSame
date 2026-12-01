@@ -6,6 +6,7 @@ import '../db.dart';
 import '../models/user.dart';
 import '../utils/passwords.dart';
 import '../utils/sessions.dart';
+import '../security/security.dart';
 
 const _json = {'content-type': 'application/json'};
 
@@ -51,6 +52,8 @@ Router userRoutes(Database db, SessionStore sessions) {
     if (!validRoles.contains(role)) {
       return badRequest('Role must be one of: ${validRoles.join(', ')}', code: 'invalid_role');
     }
+    final short = SecurityPolicy.checkPassword(db, password);
+    if (short != null) return short;
 
     // Hashing runs off the main thread (see Passwords.hashAsync).
     final hash = await Passwords.hashAsync(password);
@@ -79,9 +82,9 @@ Router userRoutes(Database db, SessionStore sessions) {
     // 400s carry a `code` so the app can show its own translated text.
     Response reject(String code, String message) => badRequest(message, code: code);
 
-    if (newPassword.trim().length < 4) {
-      return reject('too_short', 'New password must be at least 4 characters');
-    }
+    // 1.30.0: the minimum length is a security setting (default 8).
+    final short = SecurityPolicy.checkPassword(db, newPassword, code: 'too_short');
+    if (short != null) return short;
 
     final rows = db.select('SELECT password_hash FROM users WHERE id = ?;', [user.id]);
     if (rows.isEmpty) {
@@ -123,6 +126,8 @@ Router userRoutes(Database db, SessionStore sessions) {
     }
     final newPassword = body['password'] as String?;
     if (newPassword != null && newPassword.isNotEmpty) {
+      final short = SecurityPolicy.checkPassword(db, newPassword);
+      if (short != null) return short;
       // The Admin knows this password, so the user must replace it at
       // their next sign-in.
       final hash = await Passwords.hashAsync(newPassword);

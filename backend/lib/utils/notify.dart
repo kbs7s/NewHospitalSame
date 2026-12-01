@@ -62,6 +62,8 @@ const notifyTypes = [
   NotifyType('change_pending', ['Admin']),
   NotifyType('discharge_override', ['Admin']),
   NotifyType('account_locked', ['Admin']),
+  // 1.30.0: lockdown, break-glass, a broken audit chain.
+  NotifyType('security_alert', ['Admin']),
   NotifyType('backup_failed', ['Admin']),
   NotifyType('print_failed', ['Admin']),
 ];

@@ -2,6 +2,13 @@
 export const ICONS = {
   // Added by hand for the lab dashboard and workstation (code points read
   // from the bundled materialicons-regular.otf).
+  // 1.30.0: security pages.
+  security_outlined: 0xf34c,
+  emergency_outlined: 0xf05f4,
+  key_outlined: 0xf0624,
+  lock_outlined: 0xf197,
+  gpp_bad_outlined: 0xf0c6,
+  help_outline_rounded: 0xf7e4,
   bar_chart_rounded: 0xf5a9,
   call_outlined: 0xef1a,
   content_copy_rounded: 0xf66c,

@@ -1,6 +1,7 @@
 // Starts the program: language, theme, hospital branding, split-screen sign-in,
 // and the upgraded precision clinical workstation shell with Command Palette.
-import { api, setSignedOutHandler, APP_VERSION } from './api.js';
+import { api, setSignedOutHandler, setSecurityHooks, APP_VERSION } from './api.js';
+import { stepUpDialog, twoFactorDialog } from './security_dialogs.js';
 import { initLanguage, setLanguage, s, isArabic } from './i18n.js';
 import { state, loadBranding, loadAccess, hospitalName, logoUrl, applyTheme, can, themeMode, setThemeMode } from './state.js';
 import { h, icon, clear, button, field, toast, dialog } from './ui.js';
@@ -25,6 +26,8 @@ async function probeHealth() {
   }
 }
 
+let securityPageOpen = false;
+
 async function boot() {
   initLanguage();
   applyTheme();
@@ -34,6 +37,18 @@ async function boot() {
       toast(s.sessionExpired, 'warning');
       showLogin();
     }
+  });
+  // 1.30.0: the server asks for the password again before dangerous
+  // actions, for the code at sign-in, and (Admin, when required) for
+  // two-step sign-in to be set up.
+  setSecurityHooks({
+    stepUp: (params) => stepUpDialog(params),
+    twoFactor: twoFactorDialog,
+    twoFactorSetup: () => {
+      if (securityPageOpen) return;
+      securityPageOpen = true;
+      openScreen('my-security', { onClose: () => { securityPageOpen = false; } });
+    },
   });
   await Promise.all([loadBranding(), probeHealth()]);
   document.title = `${hospitalName()} · ${s.appName}`;
@@ -470,6 +485,7 @@ function accountMenu(anchor) {
     h('div.menu-head', h('b', user.username), h('div.muted', s.roleLabel(user.role))),
     item('tune_rounded', s.settings, () => openScreen('settings')),
     item('lock_reset_rounded', s.changePassword, () => openScreen('change-password')),
+    item('shield_outlined', isArabic() ? 'أماني (التحقق بخطوتين والأجهزة)' : 'My security (2-step sign-in, devices)', () => openScreen('my-security')),
     ['Admin', 'Billing'].includes(user.role) ? item('point_of_sale_outlined', s.myShift, () => openScreen('my-shift')) : null,
     user.role === 'Admin' ? item('admin_panel_settings_outlined', s.adminTools, () => openScreen('admin-tools')) : null,
     item('logout_rounded', s.signOut, signOut));

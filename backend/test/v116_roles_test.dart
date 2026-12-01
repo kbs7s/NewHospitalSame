@@ -5,6 +5,7 @@ import 'package:hospital_backend/db.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
+import 'package:hospital_backend/utils/sessions.dart';
 import 'helpers.dart';
 
 /// 1.16.0: the resident doctor (every inpatient's care) and the patients
@@ -125,11 +126,11 @@ void main() {
 
   test('the screen stays signed in while it refreshes', () async {
     // Its board request counts as activity, like any other screen.
-    s.appDb.db.execute("UPDATE sessions SET last_seen = datetime('now', '-11 hours') WHERE token = ?;", [t['Display']]);
+    s.appDb.db.execute("UPDATE sessions SET last_seen = datetime('now', '-11 hours') WHERE token = ?;", [SessionStore.hashToken(t['Display']!)]);
     expect(await code('Display', 'GET', '/api/display/board'), 200);
     final seen = s.appDb.db
         .select("SELECT last_seen >= datetime('now', '-1 minute') AS fresh FROM sessions WHERE token = ?;",
-            [t['Display']])
+            [SessionStore.hashToken(t['Display']!)])
         .single['fresh'];
     expect(seen, 1);
   });

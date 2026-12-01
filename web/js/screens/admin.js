@@ -109,6 +109,7 @@ function hub(el, ctx) {
     ]],
     [s.adminGroupData, [
       T('insights_outlined', s.reports, s.reportsHint, go('reports')),
+      T('security_outlined', isArabic() ? 'مركز الأمان' : 'Security Center', isArabic() ? 'حالة كل حماية، الإغلاق الطارئ، المفاتيح، اختبار الاسترجاع، سجل الأمان' : 'Every protection\'s state, lockdown, keys, restore test, security log', go('security-center')),
       T('backup_outlined', s.backups, s.backupsHint, go('admin-backup')),
       T('print_outlined', s.printingAndPdfs, s.printingAndPdfsHint, go('admin-printing')),
       T('auto_delete_outlined', s.dataKept, s.dataKeptToolHint, go('retention')),

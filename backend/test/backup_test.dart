@@ -6,6 +6,7 @@ import 'package:test/test.dart';
 
 import 'package:hospital_backend/app.dart';
 import 'package:hospital_backend/db.dart';
+import 'package:hospital_backend/security/crypto_box.dart';
 import 'package:hospital_backend/utils/passwords.dart';
 import 'package:hospital_backend/utils/sessions.dart';
 
@@ -30,7 +31,12 @@ void main() {
   Future<String> login(String user, String pass) async {
     final r = await call('POST', '/api/login', body: {'username': user, 'password': pass});
     expect(r.statusCode, 200);
-    return (await json(r))['token'] as String;
+    final token = (await json(r))['token'] as String;
+    // 1.30.0: step-up right away (these tests reset passwords, delete
+    // users and refund); security_test.dart checks the gate itself.
+    final up = await call('POST', '/api/security/step-up', token: token, body: {'password': pass});
+    expect(up.statusCode, 200, reason: 'step-up $user');
+    return token;
   }
 
   Future<void> addPatient(String pid) async => expect(
@@ -47,6 +53,7 @@ void main() {
   setUp(() async {
     dir = await Directory.systemTemp.createTemp('hospital_restore_');
     appDb = AppDatabase.open(path: '${dir.path}/live.db', backupDir: '${dir.path}/backups');
+    appDb.putSetting('sec_passwordMinLength', '1');
     sessions = SessionStore(appDb.db);
     handler = buildHandler(appDb, sessions, logging: false);
     appDb.db.execute(
@@ -81,8 +88,13 @@ void main() {
     final status = await json(await call('GET', '/api/backup/status', token: admin));
     expect(status['lastRestoreFrom'], name);
     final list = await json(await call('GET', '/api/backup/list', token: admin)) as List;
-    final safety = list.firstWhere((b) => (b['name'] as String).endsWith('_before-restore.db'));
-    final copy = sqlite3.open('${dir.path}/backups/${safety['name']}', mode: OpenMode.readOnly);
+    // 1.30.0: encrypted and checked, like every backup.
+    final safety = list.firstWhere((b) => (b['name'] as String).endsWith('_before-restore.db.enc'));
+    expect(safety['encrypted'], isTrue);
+    expect(safety['verified'], isTrue);
+    final plain = '${dir.path}/safety-plain.db';
+    await CryptoBox.decryptFile('${dir.path}/backups/${safety['name']}', plain, appDb.backupKeyring!.current);
+    final copy = sqlite3.open(plain, mode: OpenMode.readOnly);
     expect(copy.select('SELECT pid FROM patients ORDER BY pid;').map((r) => r['pid']), ['P1', 'P2']);
     copy.dispose();
   });

@@ -1,8 +1,11 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'package:sqlite3/sqlite3.dart';
 import 'utils/passwords.dart';
 import 'utils/server_log.dart';
 import 'utils/lab_catalog.dart';
+import 'security/crypto_box.dart';
 
 /// Opens (and if needed, creates) the local SQLite database file that
 /// replaces the hospital's old Access databases (patients / surgery / floor).
@@ -96,18 +99,35 @@ class AppDatabase {
     return appDb;
   }
 
+  /// 1.30.0: the keys for encrypted backups and whether new backups
+  /// are encrypted (both set by the security layer).
+  Keyring? backupKeyring;
+  bool Function() encryptBackups = () => false;
+
+  /// Run after a restore brings back an older schema (the security
+  /// layer adds its columns and tables again).
+  void Function()? afterRestore;
+
   /// Writes a consistent snapshot of the live database to
-  /// `<backupDir>/hospital_backup_<timestamp>.db` and prunes old
-  /// backups beyond [keepBackups].
+  /// `<backupDir>/hospital_backup_<timestamp>.db` (`.db.enc` when
+  /// encrypted) and prunes old backups beyond [keepBackups].
   ///
   /// Uses SQLite's `VACUUM INTO`, which produces a complete,
   /// self-contained copy even while WAL mode is on and other devices
   /// are writing — a plain file copy could miss recent writes still
   /// sitting in the -wal file.
   ///
+  /// 1.30.0: every new backup is checked before it counts: SQLite's
+  /// integrity check on the copy, then (when encrypted) the encrypted
+  /// file is read back and its tag checked. A `<name>.json` beside it
+  /// keeps its SHA-256 checksums, so a backup changed or damaged later is
+  /// caught before a restore. Encryption runs on a background isolate,
+  /// so other devices are answered meanwhile.
+  ///
   /// Success and failure are both recorded, so Admin sees a warning if
   /// e.g. the USB drive was unplugged and backups started failing.
-  String createBackup({String? label}) {
+  Future<String> createBackup({String? label}) async {
+    String? part;
     try {
       final backupDir = Directory(backupDirPath);
       if (!backupDir.existsSync()) backupDir.createSync(recursive: true);
@@ -116,19 +136,104 @@ class AppDatabase {
           .toIso8601String()
           .replaceAll(':', '-')
           .replaceAll('.', '-');
-      final backupPath = '${backupDir.path}${Platform.pathSeparator}'
+      final base = '${backupDir.path}${Platform.pathSeparator}'
           'hospital_backup_$timestamp${label == null ? '' : '_$label'}.db';
-      db.execute('VACUUM INTO ?;', [backupPath]);
+      final keyring = backupKeyring;
+      final encrypt = keyring != null && encryptBackups();
+      part = encrypt ? '$base.part' : base;
+      db.execute('VACUUM INTO ?;', [part]);
+      final copy = part;
+      final integrity = await Isolate.run(() => _integrityOf(copy));
+      if (integrity != 'ok') {
+        throw BackupException('backup_invalid', 'The new backup failed its integrity check: $integrity');
+      }
+      final plainSha = await CryptoBox.sha256File(part);
+      var path = base;
+      if (encrypt) {
+        path = '$base.enc';
+        await CryptoBox.encryptFile(part, path, keyring.currentId, keyring.current);
+        File(part).deleteSync();
+        part = path;
+        if (!await CryptoBox.verifyFile(path, keyring.current)) {
+          throw BackupException('backup_invalid', 'The encrypted backup could not be read back');
+        }
+      }
+      part = null;
+      final file = File(path);
+      File('$path.json').writeAsStringSync(jsonEncode({
+        'file': file.uri.pathSegments.last,
+        'sha256': await CryptoBox.sha256File(path),
+        'plainSha256': plainSha,
+        'encrypted': encrypt,
+        if (encrypt) 'keyId': keyring.currentId,
+        'sizeBytes': file.lengthSync(),
+        'integrity': 'ok',
+        'createdAt': DateTime.now().toUtc().toIso8601String(),
+      }));
       _mirrorFiles(from: dataDir, to: backupDir.path);
       _pruneBackups();
       putSetting('last_backup_at', DateTime.now().toUtc().toIso8601String());
-      putSetting('last_backup_path', backupPath);
-      return backupPath;
+      putSetting('last_backup_path', path);
+      return path;
     } catch (e) {
+      if (part != null) {
+        try {
+          File(part).deleteSync();
+        } catch (_) {}
+      }
       putSetting('last_backup_error_at', DateTime.now().toUtc().toIso8601String());
       putSetting('last_backup_error', '$e');
       rethrow;
     }
+  }
+
+  static String _integrityOf(String file) {
+    final d = sqlite3.open(file, mode: OpenMode.readOnly);
+    try {
+      return '${d.select('PRAGMA integrity_check;').first.values.first}';
+    } finally {
+      d.dispose();
+    }
+  }
+
+  Map<String, dynamic>? _sidecar(File f) {
+    final j = File('${f.path}.json');
+    if (!j.existsSync()) return null;
+    try {
+      return jsonDecode(j.readAsStringSync()) as Map<String, dynamic>;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The backup [f] as a plain SQLite file: itself, or a decrypted copy
+  /// in the data folder (deleted by [done]). Checks its checksum first.
+  Future<(String, void Function())> _openBackup(File f) async {
+    final side = _sidecar(f);
+    if (side != null && side['sha256'] != null && side['sha256'] != await CryptoBox.sha256File(f.path)) {
+      throw BackupException('backup_tampered', 'This backup was changed or damaged after it was made (checksum differs)');
+    }
+    if (!CryptoBox.isEncryptedFile(f.path)) return (f.path, () {});
+    final keyring = backupKeyring;
+    final keyId = CryptoBox.keyIdOf(f.path);
+    final key = keyring?.keyFor(keyId);
+    if (key == null) {
+      throw BackupException('backup_key_missing',
+          'The key "$keyId" for this encrypted backup is not on this server. Import the exported keyring (Security Center).');
+    }
+    final tmp = '$dataDir${Platform.pathSeparator}restore-${DateTime.now().microsecondsSinceEpoch}.tmp';
+    void done() {
+      try {
+        File(tmp).deleteSync();
+      } catch (_) {}
+    }
+    try {
+      await CryptoBox.decryptFile(f.path, tmp, key);
+    } on CryptoException catch (e) {
+      done();
+      throw BackupException('backup_tampered', e.message);
+    }
+    return (tmp, done);
   }
 
   /// Copies every file under [fileFolders] of [from] that [to] doesn't
@@ -235,27 +340,71 @@ class AppDatabase {
     final matches = _backupFiles().where((f) => f.uri.pathSegments.last == name).toList();
     if (matches.isEmpty) throw BackupException('backup_not_found', 'Backup $name not found');
     final file = matches.first;
-    validateBackupFile(file.path);
-
-    final keepDir = setting('backup_dir');
-    final safety = createBackup(label: 'before-restore');
-    final src = sqlite3.open(file.path, mode: OpenMode.readOnly);
+    final (plain, done) = await _openBackup(file);
     try {
-      await src.backup(db, nPage: -1).drain<void>();
+      validateBackupFile(plain);
+
+      final keepDir = setting('backup_dir');
+      final safety = await createBackup(label: 'before-restore');
+      final src = sqlite3.open(plain, mode: OpenMode.readOnly);
+      try {
+        await src.backup(db, nPage: -1).drain<void>();
+      } finally {
+        src.dispose();
+      }
+      db.execute('PRAGMA foreign_keys = ON;');
+      _createSchema();
+      afterRestore?.call();
+      // Scans and saved PDFs the restored data refers to.
+      _mirrorFiles(from: file.parent.path, to: dataDir);
+      putSetting('backup_dir', keepDir);
+      putSetting('last_restore_at', DateTime.now().toUtc().toIso8601String());
+      putSetting('last_restore_from', name);
+      putSetting('last_backup_at', DateTime.now().toUtc().toIso8601String());
+      putSetting('last_backup_path', safety);
+      ServerLog.info('[restore] restored $name (safety copy: $safety)');
+      return safety;
     } finally {
-      src.dispose();
+      done();
     }
-    db.execute('PRAGMA foreign_keys = ON;');
-    _createSchema();
-    // Scans and saved PDFs the restored data refers to.
-    _mirrorFiles(from: file.parent.path, to: dataDir);
-    putSetting('backup_dir', keepDir);
-    putSetting('last_restore_at', DateTime.now().toUtc().toIso8601String());
-    putSetting('last_restore_from', name);
-    putSetting('last_backup_at', DateTime.now().toUtc().toIso8601String());
-    putSetting('last_backup_path', safety);
-    ServerLog.info('[restore] restored $name (safety copy: $safety)');
-    return safety;
+  }
+
+  /// 1.30.0: a restore test that changes nothing: the newest backup (or
+  /// [name]) is checked, decrypted to a temporary file, opened and
+  /// counted, then removed. The time it takes is the measured part of
+  /// the recovery time (RTO). Recorded for the Security Center.
+  Future<Map<String, Object?>> restoreTest({String? name}) async {
+    final files = _backupFiles();
+    final file = name == null
+        ? files.firstOrNull
+        : files.where((f) => f.uri.pathSegments.last == name).firstOrNull;
+    if (file == null) throw BackupException('backup_not_found', 'No backup to test');
+    final sw = Stopwatch()..start();
+    final result = <String, Object?>{'name': file.uri.pathSegments.last, 'at': DateTime.now().toUtc().toIso8601String()};
+    try {
+      final (plain, done) = await _openBackup(file);
+      try {
+        validateBackupFile(plain);
+        final d = sqlite3.open(plain, mode: OpenMode.readOnly);
+        try {
+          int n(String t) => d.select('SELECT COUNT(*) AS n FROM $t;').first['n'] as int;
+          result['patients'] = n('patients');
+          result['users'] = n('users');
+        } finally {
+          d.dispose();
+        }
+      } finally {
+        done();
+      }
+      result['ok'] = true;
+    } on BackupException catch (e) {
+      result['ok'] = false;
+      result['error'] = e.message;
+      result['code'] = e.code;
+    }
+    result['ms'] = sw.elapsedMilliseconds;
+    putSetting('last_restore_test', jsonEncode(result));
+    return result;
   }
 
   List<File> _backupFiles() {
@@ -265,7 +414,7 @@ class AppDatabase {
         .listSync()
         .whereType<File>()
         .where((f) =>
-            f.uri.pathSegments.last.startsWith('hospital_backup_') && f.path.endsWith('.db'))
+            f.uri.pathSegments.last.startsWith('hospital_backup_') && (f.path.endsWith('.db') || f.path.endsWith('.db.enc')))
         .toList()
       ..sort((a, b) => b.statSync().modified.compareTo(a.statSync().modified));
   }
@@ -276,6 +425,8 @@ class AppDatabase {
     for (final old in files.skip(keepBackups)) {
       try {
         old.deleteSync();
+        final side = File('${old.path}.json');
+        if (side.existsSync()) side.deleteSync();
       } catch (_) {
         // A locked/removed file shouldn't break the backup itself.
       }
@@ -293,11 +444,18 @@ class AppDatabase {
   /// file-system access on the server PC.
   List<Map<String, dynamic>> listBackups() {
     return _backupFiles()
-        .map((f) => {
-              'name': f.uri.pathSegments.last,
-              'sizeBytes': f.statSync().size,
-              'modifiedAt': f.statSync().modified.toIso8601String(),
-            })
+        .map((f) {
+          final side = _sidecar(f);
+          return {
+            'name': f.uri.pathSegments.last,
+            'sizeBytes': f.statSync().size,
+            'modifiedAt': f.statSync().modified.toIso8601String(),
+            // 1.30.0
+            'encrypted': f.path.endsWith('.enc'),
+            'verified': side?['integrity'] == 'ok',
+            if (side?['keyId'] != null) 'keyId': side!['keyId'],
+          };
+        })
         .toList();
   }
 
