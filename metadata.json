@@ -1,0 +1,5 @@
+{
+  "name": "Patient Flow Clinical Suite",
+  "description": "Advanced hospital patient-flow command interface for admissions, wards, nursing station, surgery, lab, imaging, pharmacy, blood bank, billing, insurance, and official letters.",
+  "requestFramePermissions": []
+}

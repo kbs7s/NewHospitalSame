@@ -1,18 +1,22 @@
-// Rooms and beds (app/lib/screens/admin_rooms_screen.dart).
+// Architectural Bed & Room Matrix (Rooms Department Screen):
+// Full-width hospital occupancy summary, floor filter bar, and visual bed-slot cards.
 import { api } from '../api.js';
-import { s } from '../i18n.js';
-import { h, icon, iconButton, button, dialog, field, toast, fab, emptyState, spinner } from '../ui.js';
+import { s, isArabic } from '../i18n.js';
+import { h, icon, iconButton, button, dialog, field, toast, emptyState, spinner } from '../ui.js';
 import { money, state } from '../state.js';
 import { statusBadge } from './patient_detail.js';
 
+const tr = (en, ar) => (isArabic() ? ar : en);
+
 export async function render(el, ctx) {
   let rooms = null;
+  let floorFilter = 'all';
   const body = h('div');
   const standalone = !!ctx.close;
-  el.append(
-    standalone ? h('div.sheet-head', iconButton('arrow_back_rounded', { title: s.back || '', onClick: () => ctx.close() }), h('h1', s.manageRooms)) : null,
-    body,
-    fab(s.addRoom, 'add_rounded', () => editor()));
+  if (standalone) {
+    el.append(h('div.sheet-head', iconButton('arrow_back_rounded', { title: s.back || '', onClick: () => ctx.close() }), h('h1', s.manageRooms)));
+  }
+  el.append(body);
 
   const load = async () => {
     try {
@@ -47,7 +51,6 @@ export async function render(el, ctx) {
         await api.post('/api/rooms', { roomNumber: room.input.value.trim(), floor: floor.input.value.trim(), bedCount, ...(dailyRate != null ? { dailyRate } : {}) });
       } else {
         const b = { roomNumber: room.input.value.trim(), floor: floor.input.value.trim(), bedCount };
-        // A changed rate is sent; an emptied one stops charging for the room.
         if (dailyRate !== existing.dailyRate) b.dailyRate = dailyRate;
         await api.put(`/api/rooms/${existing.id}`, b);
       }
@@ -66,37 +69,81 @@ export async function render(el, ctx) {
     }
   }
 
-  function card(r) {
+  function roomTile(r) {
     const full = r.active && r.available <= 0;
-    const tone = !r.active ? 'var(--text-faint)' : full ? 'var(--surgery)' : 'var(--floor)';
-    const ratio = r.bedCount ? Math.min(1, Math.max(0, r.occupied / r.bedCount)) : 0;
-    return h('div.card.room-card',
-      h('div.room-row',
-        h('span.room-avatar', { style: { background: `color-mix(in srgb, ${tone} 14%, var(--surface))`, color: tone } }, icon('meeting_room_outlined')),
-        h('div', { style: { flex: 1, minWidth: 0 } },
-          h('b', { style: { fontWeight: 800, color: r.active ? 'var(--text)' : 'var(--text-faint)', textDecoration: r.active ? null : 'line-through' } }, s.roomTitle(r.roomNumber)),
-          h('div.muted', { style: { fontSize: '12.5px' } }, [s.bedsOccupied(r.occupied, r.bedCount), r.dailyRate != null ? s.perNight(money(r.dailyRate)) : null].filter(Boolean).join('  ·  '))),
-        full ? statusBadge(s.full, 'surgery', { dense: true }) : null,
-        !r.active ? statusBadge(s.hidden, 'neutral', { dense: true }) : null,
-        iconButton('edit_outlined', { title: s.edit, size: 20, onClick: () => editor(r) }),
-        iconButton(r.active ? 'visibility_off_outlined' : 'visibility_outlined', { title: r.active ? s.hideFromList : s.showInList, size: 20, onClick: () => toggle(r) })),
-      h('div.room-bar', h('span', { style: { width: `${ratio * 100}%`, background: tone } })));
+    const tone = !r.active ? 'var(--text-faint)' : full ? 'var(--surgery)' : r.occupied > 0 ? 'var(--floor)' : 'var(--success)';
+    const slots = Math.min(r.bedCount || 1, 8);
+    const filled = Math.min(r.occupied || 0, slots);
+
+    return h(`div.card.room-tile${!r.active ? '.inactive' : ''}`,
+      h('div.room-tile-head',
+        h('div.room-tile-title',
+          h('span.room-tile-ic', { style: { '--rt-tone': tone } }, icon('meeting_room_outlined', 19)),
+          h('div',
+            h('b', s.roomTitle(r.roomNumber)),
+            h('div.muted', { style: { fontSize: '12px' } }, s.floorTitle(r.floor)))),
+        h('div.room-tile-acts',
+          full ? statusBadge(s.full, 'surgery', { dense: true }) : !r.active ? statusBadge(s.hidden, 'neutral', { dense: true }) : statusBadge(tr(`${r.available} open`, `${r.available} شاغر`), 'success', { dense: true }),
+          iconButton('edit_outlined', { title: s.edit, size: 18, onClick: () => editor(r) }),
+          iconButton(r.active ? 'visibility_off_outlined' : 'visibility_outlined', { title: r.active ? s.hideFromList : s.showInList, size: 18, onClick: () => toggle(r) }))),
+      h('div.bed-slots', { 'aria-label': s.bedsOccupied(r.occupied, r.bedCount) },
+        Array.from({ length: slots }, (_, i) => h(`span.bed-slot${i < filled ? '.used' : ''}`, { style: i < filled ? { '--rt-tone': tone } : null }))),
+      h('div.room-tile-foot',
+        h('span.num', s.bedsOccupied(r.occupied, r.bedCount)),
+        r.dailyRate != null ? h('span.num.muted', s.perNight(money(r.dailyRate))) : h('span.muted', '—')));
   }
 
   function draw() {
     if (rooms == null) return body.replaceChildren(spinner());
     if (!rooms.length) return body.replaceChildren(emptyState('meeting_room_outlined', s.noRooms, s.noRoomsHint));
+
+    const floors = [...new Set(rooms.map((r) => String(r.floor)))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    const active = rooms.filter((r) => r.active);
+    const totalBeds = active.reduce((n, r) => n + r.bedCount, 0);
+    const usedBeds = active.reduce((n, r) => n + r.occupied, 0);
+    const openBeds = Math.max(0, totalBeds - usedBeds);
+    const pct = totalBeds ? Math.round((usedBeds / totalBeds) * 100) : 0;
+
+    const shown = floorFilter === 'all' ? rooms : rooms.filter((r) => String(r.floor) === floorFilter);
     const byFloor = new Map();
-    for (const r of rooms) {
+    for (const r of shown) {
       if (!byFloor.has(r.floor)) byFloor.set(r.floor, []);
       byFloor.get(r.floor).push(r);
     }
-    const active = rooms.filter((r) => r.active);
-    const total = active.reduce((n, r) => n + r.bedCount, 0);
-    const used = active.reduce((n, r) => n + r.occupied, 0);
-    body.replaceChildren(h('div.narrow-page',
-      h('div.card.card-pad', { style: { display: 'flex', alignItems: 'center', gap: '12px' } }, icon('bed_rounded', 24, 'var(--floor)'), h('b', { style: { fontWeight: 800 } }, s.bedsInUse(used, total))),
-      [...byFloor.entries()].map(([floor, list]) => [h('div.group-title', { style: { margin: '16px 6px 6px' } }, s.floorTitle(floor)), list.map(card)])));
+
+    const kpis = h('div.dept-kpi-row', { style: { '--kpi-cols': '4' } },
+      h('div.card.dept-kpi-card',
+        h('div.kpi-label', tr('Occupancy rate', 'نسبة الإشغال')),
+        h('div.kpi-value', `${pct}%`),
+        h('div.flow-bar', { style: { marginTop: '4px' } }, h('span', { style: { width: `${pct}%`, background: pct > 85 ? 'var(--surgery)' : 'var(--floor)' } }))),
+      h('div.card.dept-kpi-card',
+        h('div.kpi-label', tr('Beds occupied', 'الأسرّة المشغولة')),
+        h('div.kpi-value', { style: { color: 'var(--floor)' } }, String(usedBeds)),
+        h('div.kpi-sub', s.bedsInUse(usedBeds, totalBeds))),
+      h('div.card.dept-kpi-card',
+        h('div.kpi-label', tr('Available beds', 'الأسرّة الشاغرة')),
+        h('div.kpi-value', { style: { color: 'var(--success)' } }, String(openBeds)),
+        h('div.kpi-sub', tr('Ready for admission', 'جاهزة لاستقبال المرضى'))),
+      h('div.card.dept-kpi-card',
+        h('div.kpi-label', tr('Active rooms', 'الغرف الفعّالة')),
+        h('div.kpi-value', String(active.length)),
+        h('div.kpi-sub', tr(`${floors.length} hospital floors`, `${floors.length} طوابق في المستشفى`))));
+
+    const filterBar = h('div.card.board-controls',
+      h('div.segmented',
+        h(`button.seg${floorFilter === 'all' ? '.on' : ''}`, { type: 'button', onclick: () => { floorFilter = 'all'; draw(); } }, tr('All floors', 'كل الطوابق')),
+        floors.map((f) => h(`button.seg${floorFilter === f ? '.on' : ''}`, { type: 'button', onclick: () => { floorFilter = f; draw(); } }, s.floorTitle(f)))),
+      button(s.addRoom, { kind: 'primary', small: true, icon: 'add_rounded', onClick: () => editor() }));
+
+    body.replaceChildren(h('div.dept-shell', { style: { paddingBottom: '96px' } },
+      kpis,
+      filterBar,
+      [...byFloor.entries()].map(([floor, list]) => h('section.board-floor-sec',
+        h('div.board-floor-head',
+          icon('layers_outlined', 17, 'var(--floor)'),
+          h('b', s.floorTitle(floor)),
+          h('span.muted', `· ${list.length} ${tr('rooms', 'غرفة')}`)),
+        h('div.room-matrix', list.map(roomTile))))));
   }
 
   draw();

@@ -1,19 +1,23 @@
-// Every patient (app/lib/screens/all_patients_screen.dart + widgets/patient_table.dart):
-// search, the stay chips, the filters sheet, the table, load more, CSV.
+// Patients Directory — Editorial Clinical Workspace:
+// Unified control bar, segmented stay filter, Table / Card Grid view switcher,
+// structured filter dialog, live polling, CSV export & print list.
 import { api } from '../api.js';
-import { s } from '../i18n.js';
+import { s, isArabic } from '../i18n.js';
 import { h, icon, button, dialog, toast, emptyState, spinner } from '../ui.js';
-import { money, state } from '../state.js';
+import { money } from '../state.js';
 import { patientStatus, awaitingSurgery, avatar, roomText } from '../patient_status.js';
+import { patientCard, cardGrid } from '../patient_card.js';
 import { downloadCsv } from '../csv.js';
 
 const PAGE = 50;
 const FLEX = [5, 2, 3, 3, 2, 3, 2];
+const tr = (en, ar) => (isArabic() ? ar : en);
 
 export async function render(el, ctx) {
   const inpatientsOnly = !!ctx.params.inpatientsOnly;
   const f = { stay: 'active', surgery: 'all', room: 'all', sex: 'all', doctor: 'all', type: 'all', sort: 'newest' };
   let q = '';
+  let view = 'table';
   let results = { items: [], total: 0, hasMore: false };
   let loading = true;
   let error = null;
@@ -22,7 +26,6 @@ export async function render(el, ctx) {
   let debounce;
 
   const extraCount = () => ['surgery', 'room', 'sex', 'doctor', 'type'].filter((k) => f[k] !== 'all').length + (f.sort !== 'newest' ? 1 : 0);
-
   const fetchPage = (offset, limit) => api.page('/api/patients/search', { q: q.trim() || null, ...f }, offset, limit);
 
   async function reload(keep = false) {
@@ -52,37 +55,87 @@ export async function render(el, ctx) {
 
   const open = (p) => ctx.openScreen('patient', { pid: p.pid, onClose: () => reload(true) });
 
-  // ---- the page's parts ----
-  const search = h('input', { type: 'text', placeholder: s.searchPatientsHint });
+  // ---- Control Bar ----
+  const search = h('input', { type: 'text', placeholder: s.searchPatientsHint, 'aria-label': s.searchPatientsHint });
   search.addEventListener('input', () => {
     q = search.value;
     clearTimeout(debounce);
     debounce = setTimeout(() => reload(), 300);
   });
-  const filterBtn = h('button.icon-btn.outlined-icon', { type: 'button', title: s.filters, onclick: openFilters }, icon('tune_rounded', 22));
-  const exportBtn = h('button.icon-btn', { type: 'button', title: s.exportOrPrint, onclick: (e) => exportMenu(e.currentTarget) }, icon('ios_share_rounded', 22));
-  const chipsEl = h('div.chips');
-  const countEl = h('span.count-note');
+
+  const filterBadge = h('span.filter-count', { hidden: true });
+  const filterBtn = h('button.btn.btn-outlined.btn-sm.pt-tool-btn', {
+    type: 'button',
+    title: s.filters,
+    onclick: openFilters,
+  }, icon('tune_rounded', 17), h('span', s.filters), filterBadge);
+
+  const exportBtn = h('button.btn.btn-outlined.btn-sm.pt-tool-btn', {
+    type: 'button',
+    title: s.exportOrPrint,
+    onclick: (e) => exportMenu(e.currentTarget),
+  }, icon('ios_share_rounded', 17), h('span', tr('Export', 'تصدير')));
+
+  const staySegEl = h('div.segmented');
+  const viewSegEl = h('div.segmented');
+  const countEl = h('span.pt-count-meta');
   const listEl = h('div.patients-list');
 
-  el.append(h('div.patients-page',
-    h('div.toolbar.patients-toolbar', h('label.search-box', icon('search_rounded'), search), h('span.filter-wrap', filterBtn, h('span.filter-count')), exportBtn),
-    h('div.toolbar.patients-chips', chipsEl, countEl),
-    listEl));
+  const controls = h('div.card.board-controls.pt-controls',
+    h('div.pt-controls-row',
+      h('label.search-box.pt-search', icon('search_rounded', 18), search),
+      h('div.pt-controls-acts', filterBtn, exportBtn)),
+    h('div.pt-controls-row.pt-controls-sub',
+      staySegEl,
+      h('div.board-controls-end',
+        countEl,
+        viewSegEl)));
+
+  el.append(h('div.dept-shell.patients-shell', controls, listEl));
 
   function draw() {
-    const chip = (value, label) => h(`button.chip${f.stay === value ? '.on' : ''}`, { type: 'button', onclick: () => { f.stay = value; reload(); } }, label);
-    chipsEl.replaceChildren(chip('active', s.inHospitalNow), ...(inpatientsOnly ? [] : [chip('discharged', s.statusDischarged), chip('all', s.filterAll)]));
+    const stayBtn = (value, label) => h(`button.seg${f.stay === value ? '.on' : ''}`, {
+      type: 'button',
+      onclick: () => { f.stay = value; reload(); },
+    }, label);
+    staySegEl.replaceChildren(
+      stayBtn('active', s.inHospitalNow),
+      ...(inpatientsOnly ? [] : [stayBtn('discharged', s.statusDischarged), stayBtn('all', s.filterAll)]));
+
+    viewSegEl.replaceChildren(
+      h(`button.seg${view === 'table' ? '.on' : ''}`, {
+        type: 'button',
+        title: tr('Table view', 'عرض جدول'),
+        onclick: () => { view = 'table'; draw(); },
+      }, icon('table_rows_outlined', 16), tr('Table', 'جدول')),
+      h(`button.seg${view === 'cards' ? '.on' : ''}`, {
+        type: 'button',
+        title: tr('Card grid view', 'عرض بطاقات'),
+        onclick: () => { view = 'cards'; draw(); },
+      }, icon('dashboard_outlined', 16), tr('Cards', 'بطاقات')));
+
     countEl.textContent = s.resultsCount(results.total);
     const n = extraCount();
-    const fc = el.querySelector('.filter-count');
-    fc.textContent = n || '';
-    fc.hidden = !n;
+    filterBadge.textContent = n || '';
+    filterBadge.hidden = !n;
 
     const list = results.items;
     if (loading && !list.length) return listEl.replaceChildren(spinner());
-    if (error && !list.length) return listEl.replaceChildren(h('div.empty', { style: { color: 'var(--surgery)' } }, error));
-    if (!list.length) return listEl.replaceChildren(emptyState('search_off_rounded', s.noPatientsMatch, n ? s.tryResetFilters : null));
+    if (error && !list.length) return listEl.replaceChildren(h('div.card', h('div.empty', { style: { color: 'var(--surgery)' } }, error)));
+    if (!list.length) return listEl.replaceChildren(h('div.card', emptyState('search_off_rounded', s.noPatientsMatch, n ? s.tryResetFilters : null)));
+
+    const footer = h('div.load-more-row',
+      h('span.muted', { style: { fontSize: '12.5px' } }, s.showingOf(list.length, results.total)),
+      results.hasMore ? button(s.loadMore, { kind: 'outlined', icon: 'expand_more_rounded', onClick: loadMore, small: true }) : null);
+
+    if (view === 'cards') {
+      return listEl.replaceChildren(
+        cardGrid(list.map((p) => patientCard(p, {
+          onClick: () => open(p),
+          extra: ctx.params.mode === 'round' ? roundBadge(p) : null,
+        }))),
+        footer);
+    }
 
     const tpl = FLEX.map((x) => `minmax(0, ${x}fr)`).join(' ') + ' 20px';
     const head = h('div.pt-row.pt-head', { style: { gridTemplateColumns: tpl } },
@@ -101,12 +154,9 @@ export async function render(el, ctx) {
         h('span.ellipsis', p.surgType || '—'),
         h('span.ellipsis', roomText(p)),
         h('span', h(`span.badge.tone-${st.tone}`, icon(st.icon, 13), st.label)),
-        p.balanceDue > 0 ? h('span.ellipsis', { style: { color: 'var(--surgery)', fontWeight: 700, fontSize: '13px' } }, money(p.balanceDue)) : h('span', '—'),
+        p.balanceDue > 0 ? h('span.ellipsis.num', { style: { color: 'var(--surgery)', fontWeight: 700, fontSize: '13px' } }, money(p.balanceDue)) : h('span.muted', '—'),
         icon('chevron_right_rounded', 20, 'var(--text-faint)'));
     });
-    const footer = h('div.load-more-row',
-      h('span.muted', { style: { fontSize: '12.5px' } }, s.showingOf(list.length, results.total)),
-      results.hasMore ? button(s.loadMore, { kind: 'outlined', icon: 'expand_more_rounded', onClick: loadMore, small: true }) : null);
     listEl.replaceChildren(h('div.card.pt-table', head, h('div.pt-body', rows)), footer);
   }
 
@@ -181,7 +231,6 @@ export async function render(el, ctx) {
 
   reload();
   api.get('/api/patients/doctor-names').then((d) => { doctors = d || []; }).catch(() => {});
-  // Changes made on other devices show within 10 seconds, as in the app.
   const timer = setInterval(() => { if (!document.hidden) reload(true); }, 10000);
   return () => clearInterval(timer);
 }

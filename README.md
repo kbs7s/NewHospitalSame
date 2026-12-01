@@ -17,6 +17,14 @@ The Flutter Windows and Android apps are **not** part of this package.
 
 Start with **SETUP_GUIDE.md**.
 
+## Clinical UI (from the AI Studio upgrade)
+
+The browser version has a new look: a split-screen sign-in, a new shell and sidebar, wider department dashboards, new patient cards and admin home, and a **Ctrl+K command palette** that searches patients, departments and actions.
+- **Works offline:** the fonts (Plus Jakarta Sans, IBM Plex Mono; open licence files in `web/assets/fonts`) ship with the program and are not loaded from Google. The program makes no requests outside the hospital server.
+- **Lighter sign-in picture:** 876 KB → 196 KB, same size.
+- **Tested on the real server:** admin, nurse and reception, in Arabic and English, through every department and page (45 for admin), with no errors.
+- **Preview without the hospital server:** `npm install && npm start` runs `server.js`, a **demo** server with made-up data, on port 3000, as AI Studio does. It is only for previewing the design. It is not part of the server package, and it must never be used in place of `hospital_server.exe`.
+
 ## Server source (`backend/`)
 
 The server's Dart source is now in `backend/`: 36 route files, the database, and 54 test files with 376 tests.
