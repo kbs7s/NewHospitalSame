@@ -25,6 +25,45 @@ The browser version has a new look: a split-screen sign-in, a new shell and side
 - **Tested on the real server:** admin, nurse and reception, in Arabic and English, through every department and page (45 for admin), with no errors.
 - **Preview without the hospital server:** `npm install && npm start` runs `server.js`, a **demo** server with made-up data, on port 3000, as AI Studio does. It is only for previewing the design. It is not part of the server package, and it must never be used in place of `hospital_server.exe`.
 
+## Version 1.28.0: the Lab is the BioMed LIS program
+
+The old lab screen is gone. The Lab department is now the BioMed LIS program, with all of its 14 pages. Everything is kept on the server, so every lab PC sees the same samples. Reports from before 1.28 show as completed samples with released results.
+
+**Core operations**
+- **Main dashboard:** the 12 counts, tests by department, the sample pipeline, the last 7 days, active orders with their turnaround (red past target: STAT 1 h, urgent 2 h, routine 4 h) and the department workload. A red strip across the top appears while a critical value has not been phoned to a doctor.
+- **Patient registration:** the lab's own patient index (LP-2026-0001…), with the English and Arabic name, date of birth and calculated age, phone, MRN, category, doctor and ward. Duplicates are flagged as you type. A patient can be linked to a hospital patient.
+- **Samples & barcodes:** a sample (SMP-2026-0001 with a BC- barcode) is the patient, specimen, priority, location and the ticked tests, with panel shortcuts. Its chain of custody runs Ordered → Collected → Received → Accepted / Rejected → Processing → Completed → Stored. A rejection needs a reason (hemolysed, clotted, QNS…). The 50 × 25 mm tube label shows beside the list.
+- **Result entry workstation:** pick a sample, or scan its barcode in the menu box.
+  - A patient banner sits over the table: code and department, name EN / AR, result, unit, the matched range, flag, formula and critical limits, stage, and the previous result.
+  - Worked-out tests fill in themselves.
+  - **Save draft** or **Submit for technical review**. Critical values are logged automatically.
+- **Validation & approval:** every result waiting is listed.
+  - **Tech verify**, then **Approve & release**, one at a time or in batch.
+  - A released result can only be **amended** with a reason.
+  - When a sample answers ward orders, releasing puts the results on those orders for the doctors.
+- **Critical results log:** each LL / HH value stays open until the doctor who was told, the method and the read-back are documented.
+
+**Specialised & reports**
+- **Microbiology & AST:** each culture has its 10-stage step, organism, colony count, CLSI / EUCAST standard and morphology, and the antibiotics with MIC, method and S / I / R. The hospital's cumulative antibiogram is built from the saved cultures. A culture report prints on A4.
+- **A4 report generator:** the report as it prints. It is marked *preliminary* until every result is released.
+- **Patient archive & trends:** every sample, with search, the report, results over time, the tube label and print.
+
+**Quality, analyzers & admin**
+- **Quality control (Westgard):** control lots (mean, SD, expiry) and each run on a Levey-Jennings chart. The server applies 1-2s (warning) and 1-3s, 2-2s, R-4s, 4-1s and 10x (reject).
+- **Analyzers & HIS hub:**
+  - The lab's analyzers are listed.
+  - Paste an **HL7 ORU^R01** or **ASTM** message: results go to their sample (by sample number or barcode) for review. Results whose sample or test is not found are held in a queue, to be assigned to a sample or discarded, and are never released automatically.
+  - **Ward orders:** the doctors' lab orders are pulled in as samples, linked to the lab patient without duplicates.
+- **Test catalog & ranges:** the catalog as a table (men, women, children, critical limits), with the same editor as before and the BioMed standard tests.
+- **Reagents & billing:** reagent lots with stock, minimum, expiry warnings, −1 use and stock-in. The lab's fee per sample can be marked paid; the hospital's invoices stay in Billing.
+- **Settings, roles & audit:** the lab name, A4 header, layout and signatories; who may **verify** and who may **release** results (Admin picks lab users; nobody picked means every lab user); and the **audit trail** of every action.
+
+**Not included:**
+- The program's demo user switcher: here each person signs in with their own account.
+- A live analyzer connection: analyzer messages are pasted, as the program does.
+
+**Server 1.28.0:** the new `/api/lis/*` routes, and tables for the lab patients, critical log, cultures, QC lots and runs, analyzers, unmatched results, reagents and the lab audit. Tests are in `test/v128_lis_test.dart`, and all 385 pass.
+
 ## Version 1.27.0: Operating room (SurgiTrack layout) and letters v4
 
 **Operating room (صالة العمليات)**, laid out as the SurgiTrack / OR-dispense program. It uses the same server data as before (the board, the forms, the 41 items, the A5 settings).
@@ -56,13 +95,13 @@ The browser version has a new look: a split-screen sign-in, a new shell and side
 
 ## Server source (`backend/`)
 
-The server's Dart source is now in `backend/`: 36 route files, the database, and 55 test files with 379 tests.
+The server's Dart source is now in `backend/`: 37 route files, the database, and 56 test files with 385 tests.
 - **Version 1.26.0:** the source you sent was 1.25.0. It now has the browser-version part that the 1.26.0 exe had: `lib/utils/web_app.dart` and the `--web-dir` option.
   - It serves the `web` folder on every path that is not `/api`.
   - It refuses anything outside that folder and hidden files.
   - It sends the security headers.
   - Browsers revalidate each file, so after an update they load the new version without Ctrl+F5.
-- **Tests:** `cd backend && dart pub get && dart test` (Dart 3.13.3). All 379 pass.
+- **Tests:** `cd backend && dart pub get && dart test` (Dart 3.13.3). All 385 pass.
 - **Windows exe:** built by GitHub Actions (`.github/workflows/build-server.yml`) on a Windows machine.
   - It runs the tests first.
   - It then packages `hospital_server.exe`, `web/`, the install scripts and the guides.

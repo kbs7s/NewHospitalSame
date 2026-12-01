@@ -1099,6 +1099,162 @@ class AppDatabase {
     ''');
     db.execute('CREATE INDEX IF NOT EXISTS idx_lab_reports_day ON lab_reports (day);');
     db.execute('CREATE INDEX IF NOT EXISTS idx_lab_reports_pid ON lab_reports (pid);');
+    _createLis();
+  }
+
+  /// 1.28.0: the lab as the BioMed LIS program (routes/lis_routes.dart).
+  /// A lab report is now a sample with its chain of custody: the lab's own
+  /// patient index, the specimen and priority, the status (Ordered →
+  /// Collected → Received → Accepted / Rejected → Processing → Completed →
+  /// Stored), the tests ordered and each result's stage (draft → review →
+  /// verified → released). Reports from before 1.28 have no status: they
+  /// read as completed, every result released.
+  void _createLis() {
+    final cols = {for (final c in db.select('PRAGMA table_info(lab_reports);')) c['name'] as String};
+    for (final col in const [
+      'lab_patient_id INTEGER', 'barcode TEXT', 'specimen TEXT', 'priority TEXT', 'location TEXT', 'status TEXT',
+      'tests TEXT', 'stages TEXT', 'collected_at TEXT', 'received_at TEXT', 'released_at TEXT', 'reject_reason TEXT',
+      'interpretation TEXT', 'fee INTEGER', 'paid INTEGER NOT NULL DEFAULT 0', 'order_ids TEXT',
+    ]) {
+      if (!cols.contains(col.split(' ').first)) db.execute('ALTER TABLE lab_reports ADD COLUMN $col;');
+    }
+    db.execute('CREATE INDEX IF NOT EXISTS idx_lab_reports_status ON lab_reports (status);');
+    db.execute('''
+      CREATE TABLE IF NOT EXISTS lab_patients (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        code TEXT NOT NULL UNIQUE,
+        pid TEXT,
+        mrn TEXT,
+        name_en TEXT NOT NULL,
+        name_ar TEXT,
+        gender TEXT NOT NULL DEFAULT 'Male',
+        dob TEXT,
+        phone TEXT,
+        category TEXT,
+        doctor TEXT,
+        clinic TEXT,
+        address TEXT,
+        state TEXT,
+        notes TEXT,
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_by TEXT,
+        updated_at TEXT
+      );
+    ''');
+    db.execute('''
+      CREATE TABLE IF NOT EXISTS lab_critical (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        report_id INTEGER NOT NULL,
+        test_id INTEGER,
+        test_name TEXT NOT NULL,
+        value TEXT NOT NULL,
+        flag TEXT,
+        limits TEXT,
+        detected_by TEXT NOT NULL,
+        detected_at TEXT NOT NULL DEFAULT (datetime('now')),
+        acknowledged INTEGER NOT NULL DEFAULT 0,
+        contacted TEXT,
+        method TEXT,
+        read_back INTEGER NOT NULL DEFAULT 0,
+        documented_by TEXT,
+        acknowledged_at TEXT
+      );
+    ''');
+    db.execute('''
+      CREATE TABLE IF NOT EXISTS lab_cultures (
+        report_id INTEGER PRIMARY KEY,
+        stage TEXT,
+        organism TEXT,
+        colony_count TEXT,
+        standard TEXT,
+        morphology TEXT,
+        antibiotics TEXT NOT NULL DEFAULT '[]',
+        updated_by TEXT NOT NULL,
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+    ''');
+    db.execute('''
+      CREATE TABLE IF NOT EXISTS lab_qc_lots (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        lot TEXT,
+        expiry TEXT,
+        mean REAL NOT NULL,
+        sd REAL NOT NULL,
+        unit TEXT,
+        analyzer TEXT,
+        active INTEGER NOT NULL DEFAULT 1,
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+    ''');
+    db.execute('''
+      CREATE TABLE IF NOT EXISTS lab_qc_runs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        lot_id INTEGER NOT NULL,
+        value REAL NOT NULL,
+        z REAL NOT NULL,
+        rule TEXT NOT NULL,
+        analyzer TEXT,
+        note TEXT,
+        tech TEXT NOT NULL,
+        at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+    ''');
+    db.execute('CREATE INDEX IF NOT EXISTS idx_lab_qc_runs_lot ON lab_qc_runs (lot_id);');
+    db.execute('''
+      CREATE TABLE IF NOT EXISTS lab_analyzers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        dept TEXT,
+        protocol TEXT,
+        status TEXT NOT NULL DEFAULT 'Online',
+        notes TEXT,
+        active INTEGER NOT NULL DEFAULT 1
+      );
+    ''');
+    db.execute('''
+      CREATE TABLE IF NOT EXISTS lab_unmatched (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        raw_sample TEXT,
+        test_code TEXT NOT NULL,
+        value TEXT NOT NULL,
+        unit TEXT,
+        analyzer TEXT,
+        received_by TEXT NOT NULL,
+        received_at TEXT NOT NULL DEFAULT (datetime('now')),
+        resolved_report_id INTEGER,
+        resolved_by TEXT,
+        resolved_at TEXT,
+        discarded INTEGER NOT NULL DEFAULT 0
+      );
+    ''');
+    db.execute('''
+      CREATE TABLE IF NOT EXISTS lab_inventory (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        code TEXT,
+        name TEXT NOT NULL,
+        lot TEXT,
+        expiry TEXT,
+        qty INTEGER NOT NULL DEFAULT 0,
+        min_qty INTEGER NOT NULL DEFAULT 0,
+        unit TEXT,
+        active INTEGER NOT NULL DEFAULT 1
+      );
+    ''');
+    db.execute('''
+      CREATE TABLE IF NOT EXISTS lab_audit (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        at TEXT NOT NULL DEFAULT (datetime('now')),
+        username TEXT NOT NULL,
+        role TEXT,
+        action TEXT NOT NULL,
+        details TEXT,
+        report_id INTEGER
+      );
+    ''');
+    db.execute('CREATE INDEX IF NOT EXISTS idx_lab_audit_at ON lab_audit (at);');
   }
 
   /// 1.21.0: the resident doctor's rounds (routes/round_routes.dart).

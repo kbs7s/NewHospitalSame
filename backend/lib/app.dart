@@ -23,6 +23,7 @@ import 'routes/task_routes.dart';
 import 'routes/billing_routes.dart';
 import 'routes/or_routes.dart';
 import 'routes/lab_routes.dart';
+import 'routes/lis_routes.dart';
 import 'routes/appointment_routes.dart';
 import 'routes/document_routes.dart';
 import 'routes/letter_routes.dart';
@@ -79,6 +80,7 @@ Handler buildHandler(AppDatabase appDb, SessionStore sessions, {bool logging = t
     ..mount('/api/billing', billingRoutes(appDb.db).call)
     ..mount('/api/or', orRoutes(appDb.db).call)
     ..mount('/api/lab', labRoutes(appDb.db).call)
+    ..mount('/api/lis', lisRoutes(appDb).call)
     ..mount('/api/appointments', appointmentRoutes(appDb.db).call)
     ..mount('/api/documents', documentRoutes(appDb.db).call)
     ..mount('/api/letters', letterRoutes(appDb).call)
