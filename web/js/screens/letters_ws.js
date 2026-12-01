@@ -6,6 +6,8 @@
 import { api } from '../api.js';
 import { s, isArabic } from '../i18n.js';
 import { h, put, icon, button, iconButton, toast, spinner, emptyState, confirmDialog, dialog } from '../ui.js';
+import { askReason } from '../kit.js';
+import { fmtDateTime } from '../i18n.js';
 import { state } from '../state.js';
 import { appAlert } from '../dash.js';
 import { downloadCsv } from '../csv.js';
@@ -159,15 +161,88 @@ export function render(el, ctx) {
   }
 
   /** The archive table (also on the dashboard): number, date, kind, patient/subject, to, writer, actions. */
-  function letterTable(items, { empty } = {}) {
+  // v4: an issued letter is never deleted. It is cancelled with a reason
+  // (it keeps its number and stays in the archive, struck through) and
+  // can be restored; each letter's history shows what every edit changed.
+  async function cancelLetter(l, reload) {
+    const why = await askReason({ title: tr(`Cancel letter ${l.number || ''}`, `إلغاء الكتاب ${l.number || ''}`), action: tr('Cancel the letter', 'إلغاء الكتاب') });
+    if (!why) return;
+    try { await api.post(`/api/letters/${l.id}/cancel`, { reason: why }); toast(tr('Cancelled: it stays in the archive with its number', 'أُلغي الكتاب، ويبقى في الأرشيف برقمه'), 'success'); refreshCounts(); reload?.(); } catch (e) { toast(s.actionFailed(e.message), 'error'); }
+  }
+  async function restoreLetter(l, reload) {
+    if (!(await confirmDialog(tr('Restore the letter?', 'استرجاع الكتاب؟'), tr(`Letter ${l.number} is issued again with the same number.`, `يعود الكتاب ${l.number} سارياً بالرقم نفسه.`), { ok: tr('Restore', 'استرجاع') }))) return;
+    try { await api.post(`/api/letters/${l.id}/restore`, {}); toast(tr('Restored', 'تم استرجاع الكتاب'), 'success'); refreshCounts(); reload?.(); } catch (e) { toast(s.actionFailed(e.message), 'error'); }
+  }
+  // The fields an edit can change (the server keeps the old values by column).
+  const FIELD_LABELS = {
+    subject: () => tr('Subject', 'الموضوع'), body: () => tr('Text', 'النص'), correspondent: () => tr('Sent to', 'الجهة'),
+    their_reference: () => tr('Their reference', 'مرجعهم'), letter_date: () => tr('Date', 'التاريخ'), pid: () => tr('File no.', 'رقم الملف'),
+    patient_name: () => tr('Patient', 'اسم المريض'), signatory_name: () => tr('Signed by', 'الموقِّع'), signatory_title: () => tr('Signatory title', 'صفة الموقِّع'),
+    notes: () => tr('Notes', 'الملاحظات'), language: () => tr('Language', 'اللغة'), letter_type: () => tr('Kind', 'النوع'), reply_to_id: () => tr('Reply to', 'رداً على'),
+  };
+  const COLUMN_KEY = { their_reference: 'theirReference', letter_date: 'letterDate', patient_name: 'patientName', signatory_name: 'signatoryName', signatory_title: 'signatoryTitle', letter_type: 'letterType', reply_to_id: 'replyToId' };
+  const asFields = (v) => { if (v && typeof v === 'object') return v; try { return JSON.parse(v || '{}') || {}; } catch { return {}; } };
+  const shown = (v) => (v == null ? '' : String(v));
+
+  /** v4's history: each step with who and when, and for an edit the table of field, old value, new value. */
+  async function letterHistory(l) {
+    let full;
+    try { full = await api.get(`/api/letters/${l.id}`); } catch (e) { return toast(s.couldNotLoad(e.message), 'error'); }
+    // Oldest first: the new value of a field is the old value of the next edit that changed it, else today's value.
+    const versions = [...(full.versions || [])].reverse();
+    const current = (col) => (col === 'fields' ? asFields(full.fields) : full[COLUMN_KEY[col] || col]);
+    const changesOf = (i) => {
+      const out = [];
+      for (const [col, old] of Object.entries(versions[i].oldValues || {})) {
+        const later = versions.slice(i + 1).find((v) => col in (v.oldValues || {}));
+        const now = later ? later.oldValues[col] : current(col);
+        if (col === 'fields') {
+          const a = asFields(old); const b = asFields(now);
+          for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (shown(a[k]) !== shown(b[k])) out.push([k, shown(a[k]), shown(b[k])]);
+        } else out.push([FIELD_LABELS[col]?.() || col, shown(old), shown(now)]);
+      }
+      return out;
+    };
+    const used = new Set();
+    const versionFor = (x) => versions.findIndex((v, i) => !used.has(i) && v.editedBy === x.username && v.editedAt === x.timestamp);
+    const COLOR = { created: '#059669', registered: '#059669', issued: '#0284C7', edited: '#0284C7', cancelled: '#E11D48', restored: '#7C3AED', printed: '#64748B', answered: '#059669' };
+    const cell = (v, cls) => h(`td.${cls}`, v ? (v.length > 400 ? h('details', h('summary', `${v.slice(0, 160)}…`), v) : v) : h('span.muted', tr('— empty —', '— فارغ —')));
+    const steps = (full.history || []).map((x) => {
+      let table = null;
+      if (x.action === 'edited') {
+        const i = versionFor(x);
+        if (i >= 0) {
+          used.add(i);
+          const rows = changesOf(i);
+          if (rows.length) table = h('table.ltr-chg', h('thead', h('tr', h('th', tr('Field', 'الحقل')), h('th', tr('Before', 'القيمة السابقة')), h('th', tr('After', 'القيمة الجديدة')))),
+            h('tbody', rows.map(([f, a, b]) => h('tr', h('th', f), cell(a, 'from'), cell(b, 'to')))));
+        }
+      }
+      return h('div.ltr-tl-item', { style: { '--dot': COLOR[x.action] || '#94A3B8' } },
+        h('div.ltr-tl-head', h('b', s.letterAction(x.action)), h('span.muted', ` — ${fmtDateTime(x.timestamp)}${x.username ? ` — ${tr('by', 'بواسطة')}: ${x.username}` : ''}`)),
+        x.note && x.action !== 'edited' ? h('div.ltr-tl-note', x.note) : null, table);
+    });
+    await dialog({
+      title: tr(`History of letter ${full.number || ''}`, `سجل الكتاب ${full.number || ''}`),
+      content: () => h('div', { style: { width: '720px', maxWidth: '100%' } },
+        full.status === 'cancelled' ? h('div', h('span.ltr-cancel-badge', icon('block_rounded', 12), tr('Cancelled', 'ملغى')), h('span.muted', ` ${full.cancelReason || ''}`)) : null,
+        h('div.muted', { style: { fontSize: '12px', margin: '4px 0 12px' } }, [full.subject, full.correspondent].filter(Boolean).join(' — ')),
+        steps.length ? h('div.ltr-tl', steps) : h('div.muted', tr('No history yet', 'لا يوجد سجل بعد'))),
+      actions: (close) => [button(s.closePane || tr('Close', 'إغلاق'), { onClick: () => close() })],
+    });
+  }
+
+  function letterTable(items, { empty, reload } = {}) {
     if (!items.length) return h('div.ltr-empty', empty || tr('No letters match the search', 'لا توجد سجلات مطابقة لمعايير البحث'));
     return h('div.ltr-table-wrap', h('table.ltr-table',
       h('thead', h('tr', [tr('Number', 'رقم العدد'), tr('Date', 'التاريخ'), tr('Kind', 'نوع المعاملة'), tr('Patient / subject', 'المريض / الموضوع'), tr('Sent to', 'الجهة المرسل إليها'), tr('Writer', 'الموظف الكاتب'), tr('Actions', 'الإجراءات')].map((x) => h('th', x)))),
       h('tbody', items.map((l) => {
         const d = printedDate(l);
         const tone = letterTone(l);
-        return h('tr',
-          h('td', h('b.ltr-no', { dir: 'ltr' }, l.number || '—'), l.status !== 'issued' || l.direction === 'incoming' ? h('div', h(`span.badge.tone-${tone}`, { style: { fontSize: '10.5px' } }, letterStatusText(l))) : null),
+        const off = l.status === 'cancelled';
+        return h(`tr${off ? '.ltr-row-cancelled' : ''}`, { title: off ? tr(`Cancelled ${fmtDateTime(l.cancelledAt)} — reason: ${l.cancelReason || ''}`, `ملغى بتاريخ ${fmtDateTime(l.cancelledAt)} — السبب: ${l.cancelReason || ''}`) : null },
+          h('td', h('b.ltr-no', { dir: 'ltr' }, l.number || '—'),
+            off ? h('div', h('span.ltr-cancel-badge', icon('block_rounded', 12), tr('Cancelled', 'ملغى'))) : l.status !== 'issued' || l.direction === 'incoming' ? h('div', h(`span.badge.tone-${tone}`, { style: { fontSize: '10.5px' } }, letterStatusText(l))) : null),
           h('td', { dir: 'ltr' }, dmy(d)),
           h('td', h(`span.ltr-type-tag.tone-${TYPE_TONE[l.letterType] || 'sky'}`, icon(l.direction === 'incoming' ? 'move_to_inbox_outlined' : typeIcon(l.letterType), 14), l.direction === 'incoming' ? s.registerIncoming : s.letterTypeLabel(l.letterType))),
           h('td', h('b', l.patientName || l.subject || '—'), l.patientName && l.subject ? h('div.muted', { style: { fontSize: '12px' } }, l.subject) : null),
@@ -178,7 +253,10 @@ export function render(el, ctx) {
             l.direction !== 'incoming' ? iconButton('picture_as_pdf_outlined', { title: tr('A4 preview', 'معاينة A4'), onClick: () => previewArchived(l) }) : null,
             l.direction !== 'incoming' && l.status === 'issued' ? iconButton('print_outlined', { title: tr('Print', 'طباعة'), onClick: () => printArchived(l) }) : null,
             canEditLetter(l) ? iconButton('edit_outlined', { title: tr('Edit', 'تعديل'), onClick: () => editLetter(l) }) : null,
-            l.direction !== 'incoming' ? iconButton('content_copy_rounded', { title: tr('Copy as a new letter', 'نسخ ككتاب جديد'), onClick: () => copyLetter(l) }) : null));
+            l.direction !== 'incoming' ? iconButton('content_copy_rounded', { title: tr('Copy as a new letter', 'نسخ ككتاب جديد'), onClick: () => copyLetter(l) }) : null,
+            iconButton('history_rounded', { title: tr('History of changes', 'سجل التعديلات'), onClick: () => letterHistory(l) }),
+            l.status === 'issued' ? iconButton('block_rounded', { title: tr('Cancel the letter (it stays in the archive)', 'إلغاء الكتاب (يبقى في الأرشيف)'), onClick: () => cancelLetter(l, reload) }) : null,
+            off ? iconButton('settings_backup_restore_rounded', { title: tr('Restore the letter', 'استرجاع الكتاب (إلغاء الإلغاء)'), onClick: () => restoreLetter(l, reload) }) : null));
       }))));
   }
 
@@ -267,7 +345,7 @@ export function render(el, ctx) {
   }
 
   // ---------------------------------------------------------------- archive
-  const archiveFilter = { q: '', type: '', view: 'outgoing', from: '', to: '' };
+  const archiveFilter = { q: '', type: '', view: 'outgoing', status: 'active', from: '', to: '' };
   function archiveTab() {
     const wrap = h('div.ltr-page');
     const listHost = h('div', spinner());
@@ -277,14 +355,14 @@ export function render(el, ctx) {
     let pageNo = 1;
     const query = (p, size = 50) => ({
       direction: archiveFilter.view === 'drafts' ? null : archiveFilter.view,
-      status: archiveFilter.view === 'drafts' ? 'draft' : null,
+      status: archiveFilter.view === 'drafts' ? 'draft' : archiveFilter.status || null,
       letterType: archiveFilter.type || null,
       from: archiveFilter.from ? new Date(`${archiveFilter.from}T00:00`).toISOString() : null,
       to: archiveFilter.to ? new Date(new Date(`${archiveFilter.to}T00:00`).getTime() + 864e5).toISOString() : null,
       q: archiveFilter.q.trim() || null, page: String(p), pageSize: String(size),
     });
     const paint = () => {
-      put(listHost, letterTable(items));
+      put(listHost, letterTable(items, { reload: load }));
       put(footer, h('span', tr(`Shown: ${items.length} of ${total}`, `إجمالي الكتب المعروضة: ${items.length} (من أصل ${total})`)),
         items.length < total ? button(s.loadMore || tr('More', 'المزيد'), { kind: 'outlined', small: true, onClick: more }) : null);
     };
@@ -295,15 +373,16 @@ export function render(el, ctx) {
     async function more() {
       try { const d = await api.get('/api/letters', query(pageNo + 1)); items = items.concat(d.items || []); total = d.total ?? total; pageNo++; paint(); } catch (e) { toast(s.actionFailed(e.message), 'error'); }
     }
-    async function exportCsv() {
+    async function exportCsv(everything = false) {
       let all = [];
-      try { for (let p = 1; p < 100; p++) { const d = await api.get('/api/letters', query(p, 200)); all = all.concat(d.items || []); if (all.length >= (d.total ?? 0) || !(d.items || []).length) break; } } catch (e) { return toast(s.actionFailed(e.message), 'error'); }
-      const name = `letters_${ymd(new Date())}`;
+      const q = (p) => (everything ? { page: String(p), pageSize: '200' } : query(p, 200));
+      try { for (let p = 1; p < 100; p++) { const d = await api.get('/api/letters', q(p)); all = all.concat(d.items || []); if (all.length >= (d.total ?? 0) || !(d.items || []).length) break; } } catch (e) { return toast(s.actionFailed(e.message), 'error'); }
+      const name = `letters_${everything ? 'all_' : ''}${ymd(new Date())}`;
       downloadCsv(name, [tr('Number', 'رقم العدد'), tr('Date', 'التاريخ'), tr('Kind', 'نوع المعاملة'), tr('Status', 'الحالة'), tr('Patient', 'المريض'), tr('Subject', 'الموضوع'), tr('Sent to', 'الجهة'), tr('Writer', 'الموظف الكاتب')],
         all.map((l) => [l.number || '', ymd(printedDate(l)), l.direction === 'incoming' ? s.registerIncoming : s.letterTypeLabel(l.letterType), letterStatusText(l), l.patientName || '', l.subject || '', l.correspondent || '', l.writerName || l.createdBy || '']));
       toast(s.fileSaved(`${name}.csv`), 'success');
     }
-    const search = h('input', { type: 'search', placeholder: tr('Search by number, patient, recipient or subject…', 'ابحث برقم العدد، اسم المريض، الجهة، أو الموضوع...'), value: archiveFilter.q });
+    const search = h('input', { type: 'search', placeholder: tr('Search by number, patient, recipient or subject… (ignores hamza and diacritics)', 'ابحث برقم العدد، اسم المريض، الجهة، أو الموضوع... (يتجاهل الهمزات والتشكيل)'), value: archiveFilter.q });
     let t;
     search.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { archiveFilter.q = search.value; load(); }, 300); });
     const sel = (value, options, onChange) => { const x = h('select.box.dense', options.map(([v, l]) => h('option', { value: v }, l))); x.value = value; x.onchange = () => onChange(x.value); return x; };
@@ -313,14 +392,16 @@ export function render(el, ctx) {
         h('div', h('b', icon('folder_open_outlined', 20, 'var(--brand)'), tr('Archive of official letters', 'أرشيف الكتب الرسمية والمعاملات الصادرة')),
           h('div.muted', { style: { fontSize: '12px' } }, tr('Search and filter by number, name, recipient or date, and open, preview or print any letter.', 'يمكنك البحث والتصفية حسب العدد، الاسم، الجهة، أو التاريخ، وإعادة فتح أو طباعة أي كتاب مسبق.'))),
         h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
-          button(tr('Export to Excel (CSV)', 'تصدير Excel (CSV)'), { kind: 'outlined', small: true, icon: 'file_download_outlined', onClick: exportCsv }),
+          button(tr('Export the list (CSV)', 'تصدير القائمة Excel (CSV)'), { kind: 'outlined', small: true, icon: 'file_download_outlined', onClick: () => exportCsv() }),
+          button(tr('Export the whole archive (CSV)', 'تصدير الأرشيف كاملاً (CSV)'), { kind: 'outlined', small: true, icon: 'file_download_outlined', onClick: () => exportCsv(true) }),
           button(s.registerIncoming, { kind: 'outlined', small: true, icon: 'move_to_inbox_outlined', onClick: () => ctx.openScreen('letter-in', { onClose: load }) }))),
       h('div.ltr-filters',
         h('label.search-box', icon('search_rounded', 18), search),
-        sel(archiveFilter.view, [['outgoing', tr('Outgoing', 'الصادر')], ['incoming', tr('Incoming', 'الوارد')], ['drafts', tr('Drafts', 'المسودات')]], (x) => { archiveFilter.view = x; load(); }),
+        sel(archiveFilter.view, [['outgoing', tr('Outgoing', 'الصادر')], ['incoming', tr('Incoming', 'الوارد')], ['drafts', tr('Drafts', 'المسودات')]], (x) => { archiveFilter.view = x; draw(); }),
+        archiveFilter.view === 'drafts' ? null : sel(archiveFilter.status, [['active', tr('In force', 'الكتب السارية')], ['cancelled', tr('Cancelled', 'الملغاة')], ['', tr('All letters', 'جميع الكتب')]], (x) => { archiveFilter.status = x; load(); }),
         sel(archiveFilter.type, [['', tr('-- All kinds --', '-- كل النماذج --')], ...LETTER_TYPES.map((x) => [x, s.letterTypeLabel(x)])], (x) => { archiveFilter.type = x; load(); }),
         dateIn('from'), dateIn('to'),
-        iconButton('close_rounded', { title: tr('Clear the filters', 'مسح التصفية'), onClick: () => { Object.assign(archiveFilter, { q: '', type: '', view: 'outgoing', from: '', to: '' }); draw(); } })),
+        iconButton('close_rounded', { title: tr('Clear the filters', 'مسح التصفية'), onClick: () => { Object.assign(archiveFilter, { q: '', type: '', view: 'outgoing', status: 'active', from: '', to: '' }); draw(); } })),
       listHost, footer));
     load();
     return wrap;

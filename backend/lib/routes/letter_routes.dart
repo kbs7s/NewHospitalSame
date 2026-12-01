@@ -12,6 +12,7 @@ import '../utils/access_import.dart';
 import '../utils/sessions.dart';
 import '../utils/notify.dart';
 import '../utils/html_letters_import.dart';
+import '../utils/arabic.dart';
 
 const _json = {'content-type': 'application/json'};
 
@@ -129,6 +130,8 @@ bool _isDate(String text) {
 /// The hospital's letters (Writer role and Admin).
 ///
 ///   GET    /api/letters?direction=&status=&letterType=&q=&from=&to=&pid=&page=&pageSize=
+///          (1.27.0: status=active is every letter not cancelled; q ignores
+///          hamza forms, ة/ه, ى/ي, diacritics, tatweel and Arabic digits)
 ///   GET    /api/letters/next-number          { next } the suggested outgoing number
 ///   PUT    /api/letters/next-number          (Admin) { next }
 ///   GET    /api/letters/by-number/:n         an outgoing medical report with that number
@@ -144,6 +147,7 @@ bool _isDate(String text) {
 ///                                           number never changes; the old text is kept)
 ///   POST   /api/letters/:id/issue           outgoing draft → its number { number?, allowDuplicateNumber? }
 ///   POST   /api/letters/:id/cancel          { reason } keeps its number
+///   POST   /api/letters/:id/restore         a cancelled letter issued again (1.27.0)
 ///   POST   /api/letters/:id/printed
 ///   DELETE /api/letters/:id                 drafts only
 ///   POST   /api/letters/:id/attachments     raw file body, header X-File-Name (URL-encoded)
@@ -173,6 +177,16 @@ Router letterRoutes(AppDatabase appDb) {
   }
 
   bool ownsOrAdmin(AppUser u, Object? username) => u.role == 'Admin' || u.username == username;
+
+  // 1.27.0, the letters program v4: the search matches Arabic as people
+  // type it (أ/إ/آ = ا, ة = ه, ى = ي, no diacritics or tatweel, Arabic
+  // digits = 0-9).
+  db.createFunction(
+    functionName: 'norm_ar',
+    argumentCount: const AllowedArgumentCount(1),
+    deterministic: true,
+    function: (args) => normalizeArabic(args[0]?.toString() ?? ''),
+  );
 
   void history(int id, String action, String username, [String? note]) => db.execute(
       'INSERT INTO letter_history (letter_id, action, username, note) VALUES (?, ?, ?, ?);',
@@ -454,9 +468,10 @@ Router letterRoutes(AppDatabase appDb) {
     final q = request.url.queryParameters;
     final where = <String>[];
     final args = <Object?>[];
+    if (q['status'] == 'active') where.add("l.status != 'cancelled'");
     for (final (param, column, allowed) in [
       ('direction', 'l.direction', const ['incoming', 'outgoing']),
-      ('status', 'l.status', const ['draft', 'issued', 'cancelled']),
+      if (q['status'] != 'active') ('status', 'l.status', const ['draft', 'issued', 'cancelled']),
       ('letterType', 'l.letter_type', AppDatabase.letterTypes),
     ]) {
       final v = q[param];
@@ -485,10 +500,12 @@ Router letterRoutes(AppDatabase appDb) {
     if (text.isNotEmpty) {
       // 1.13.0: one search over the number, recipient, subject, text,
       // writer and every field of the letter.
-      where.add('(l.number LIKE ? OR l.subject LIKE ? OR l.correspondent LIKE ? OR l.their_reference LIKE ? '
-          'OR p.p_name LIKE ? OR l.pid LIKE ? OR l.patient_name LIKE ? OR l.writer_name LIKE ? '
-          'OR l.body LIKE ? OR l.fields LIKE ?)');
-      args.addAll(List.filled(10, '%$text%'));
+      final cols = ['l.number', 'l.subject', 'l.correspondent', 'l.their_reference', 'p.p_name', 'l.pid',
+          'l.patient_name', 'l.writer_name', 'l.body', 'l.fields'];
+      final norm = normalizeArabic(text);
+      where.add('(${cols.map((c) => "norm_ar($c) LIKE ? ESCAPE '\\'").join(' OR ')})');
+      final like = '%${norm.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_')}%';
+      args.addAll(List.filled(cols.length, like));
     }
     final page = (int.tryParse(q['page'] ?? '') ?? 1).clamp(1, 1000000);
     final pageSize = (int.tryParse(q['pageSize'] ?? '') ?? 50).clamp(1, 200);
@@ -864,6 +881,26 @@ Router letterRoutes(AppDatabase appDb) {
           cancel_reason = ?, updated_at = datetime('now') WHERE id = ?;
       ''', [user.username, reason, l['id']]);
       history(l['id'] as int, 'cancelled', user.username, reason);
+    });
+    return detail(l['id'] as int);
+  });
+
+  // 1.27.0: a cancelled letter back as issued, with its number (no other
+  // letter can have taken it: numbers stay used while cancelled).
+  router.post('/<id>/restore', (Request request, String id) {
+    final denied = allow(request);
+    if (denied != null) return denied;
+    final user = userOf(request)!;
+    final l = find(id);
+    if (l == null) return notFound('Letter not found', code: 'letter_not_found');
+    if (l['status'] != 'cancelled') return badRequest('Only cancelled letters can be restored', code: 'letter_not_cancelled');
+    if (!ownsOrAdmin(user, l['cancelled_by']) && !ownsOrAdmin(user, l['issued_by'])) return forbidden();
+    inTransaction(db, () {
+      db.execute('''
+        UPDATE letters SET status = 'issued', cancelled_by = NULL, cancelled_at = NULL,
+          cancel_reason = NULL, updated_at = datetime('now') WHERE id = ?;
+      ''', [l['id']]);
+      history(l['id'] as int, 'restored', user.username, l['cancel_reason'] as String?);
     });
     return detail(l['id'] as int);
   });

@@ -25,15 +25,44 @@ The browser version has a new look: a split-screen sign-in, a new shell and side
 - **Tested on the real server:** admin, nurse and reception, in Arabic and English, through every department and page (45 for admin), with no errors.
 - **Preview without the hospital server:** `npm install && npm start` runs `server.js`, a **demo** server with made-up data, on port 3000, as AI Studio does. It is only for previewing the design. It is not part of the server package, and it must never be used in place of `hospital_server.exe`.
 
+## Version 1.27.0: Operating room (SurgiTrack layout) and letters v4
+
+**Operating room (صالة العمليات)**, laid out as the SurgiTrack / OR-dispense program. It uses the same server data as before (the board, the forms, the 41 items, the A5 settings).
+- **Board:** four count cards (running, waiting, done today, pieces issued).
+  - A **quick card** puts a patient in hospital on the board, waiting to start, with the operation, surgeon and theatre.
+  - Filter pills with counts, and a search box.
+  - A card per patient: form number, operation, theatre and surgeon, the state, the items and pieces, and the **Start / End surgery / Dispense item** buttons. The items issued show as chips with **+** and **−**.
+- **Form (استمارة التجهيز):** a top bar (state, number, save, A5 preview, start or end).
+  - **1. Patient and operation:** the team in four columns.
+  - **2. Items table:** search the list (Enter adds), pick from the quick list, or add a new item. Each row has − / count / + (the count can be typed) and a note box (size, type).
+  - The signatures.
+- **A5 slip preview:** the slip as it prints, with an **A5 portrait / landscape** switch, then print.
+- **Records:** a table (number, patient, operation, surgeon / theatre, date and time, items) with **Open** and **A5 slip**, search and CSV. The tab shows how many records there are.
+- **Items list:** edited as the program's one-item-per-line box.
+  - Saving adds new lines and hides the items taken out; earlier forms keep them.
+  - Hidden items can be shown again with one tap.
+  - Restore the 41 defaults, import, export, and the print settings are on the same page.
+
+**Letters, as the letters program v4:**
+- **Cancelled, never deleted:** an issued letter is cancelled with a reason. It keeps its number and stays in the archive, struck through with a red **ملغى** badge; the reason and date show on hover. It can be **restored** with the same number. (The server never deleted issued letters; restoring is new in 1.27.0.)
+- **Archive filter:** letters in force (the default), cancelled, or all.
+- **History of changes:** each letter's timeline (created, issued, edited, printed, cancelled, restored, who and when). Every edit shows a **field / before / after** table, built from the old values the server already kept.
+- **Arabic search:** أ/إ/آ = ا, ة = ه, ى = ي, no diacritics or tatweel, and Arabic digits match 0-9. This is done on the server, so it covers every letter.
+- **Export:** the list as filtered, or the whole archive.
+- Not included: the v4 backup reminder and its browser storage (IndexedDB), because the letters are on the server and its backups.
+- Not included: renumbering from 1 each year, because the server numbers letters in one plain series, as the old Access program did.
+
+**Server 1.27.0:** `GET /api/letters?status=active`, the Arabic-normalised `q`, and `POST /api/letters/:id/restore`, with tests (`test/v127_letters_test.dart`). 379 tests pass.
+
 ## Server source (`backend/`)
 
-The server's Dart source is now in `backend/`: 36 route files, the database, and 54 test files with 376 tests.
+The server's Dart source is now in `backend/`: 36 route files, the database, and 55 test files with 379 tests.
 - **Version 1.26.0:** the source you sent was 1.25.0. It now has the browser-version part that the 1.26.0 exe had: `lib/utils/web_app.dart` and the `--web-dir` option.
   - It serves the `web` folder on every path that is not `/api`.
   - It refuses anything outside that folder and hidden files.
   - It sends the security headers.
   - Browsers revalidate each file, so after an update they load the new version without Ctrl+F5.
-- **Tests:** `cd backend && dart pub get && dart test` (Dart 3.13.3). All 376 pass.
+- **Tests:** `cd backend && dart pub get && dart test` (Dart 3.13.3). All 379 pass.
 - **Windows exe:** built by GitHub Actions (`.github/workflows/build-server.yml`) on a Windows machine.
   - It runs the tests first.
   - It then packages `hospital_server.exe`, `web/`, the install scripts and the guides.
