@@ -485,7 +485,7 @@ function accountMenu(anchor) {
     h('div.menu-head', h('b', user.username), h('div.muted', s.roleLabel(user.role))),
     item('tune_rounded', s.settings, () => openScreen('settings')),
     item('lock_reset_rounded', s.changePassword, () => openScreen('change-password')),
-    item('shield_outlined', isArabic() ? 'أماني (التحقق بخطوتين والأجهزة)' : 'My security (2-step sign-in, devices)', () => openScreen('my-security')),
+    item('shield_outlined', isArabic() ? 'أمان حسابي (التحقق بخطوتين والأجهزة)' : 'My security (2-step sign-in, devices)', () => openScreen('my-security')),
     ['Admin', 'Billing'].includes(user.role) ? item('point_of_sale_outlined', s.myShift, () => openScreen('my-shift')) : null,
     user.role === 'Admin' ? item('admin_panel_settings_outlined', s.adminTools, () => openScreen('admin-tools')) : null,
     item('logout_rounded', s.signOut, signOut));

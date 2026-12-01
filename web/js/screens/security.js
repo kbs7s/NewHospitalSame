@@ -47,7 +47,7 @@ function devicesTable(list, onRevoke, { showUser } = {}) {
 
 // ------------------------------------------------------------------ My security
 function mine(el, ctx) {
-  const body = adminPage(el, ctx, tr('My security', 'أماني'), { maxWidth: 820 });
+  const body = adminPage(el, ctx, tr('My security', 'أمان حسابي'), { maxWidth: 820 });
   body.style.padding = '20px 16px 80px';
   const host = h('div');
   body.append(host);
