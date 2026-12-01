@@ -9,7 +9,7 @@ import { openTrend } from '../lab_trend.js';
 import { printLabLabel } from '../../print/lab_label.js';
 import { tr, card, table, select, statusBadge, a4Rows, ageText, sampleTests, when } from './common.js';
 
-function a4Args(smp, L, includeEmpty) {
+export function a4Args(smp, L, includeEmpty) {
   const st = labSettings({ ...L.a4.raw, includeEmpty });
   const pending = !smp.legacy && sampleTests(smp, L.tests).some((t) => String(smp.results?.[t.id] ?? '').trim() && smp.stages?.[t.id]?.stage !== 'released');
   const remarks = [

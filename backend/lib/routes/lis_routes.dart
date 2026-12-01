@@ -158,7 +158,8 @@ Router lisRoutes(AppDatabase appDb) {
       db.select('$patientSelect WHERE lp.id = ?;', [id is String ? int.tryParse(id) : id]).firstOrNull;
 
   (List<Object?>?, Response?) patientFields(Map b) {
-    final name = str(b['nameEn']);
+    // 1.28.1: the name in English or Arabic is all that is required.
+    final name = str(b['nameEn']) ?? str(b['nameAr']);
     if (name == null) return (null, badRequest('Enter the patient\'s name', code: 'lis_name_required'));
     final gender = str(b['gender']) ?? 'Male';
     if (!const ['Male', 'Female'].contains(gender)) return (null, badRequest('Sex is not valid', code: 'invalid_input'));
@@ -418,7 +419,7 @@ Router lisRoutes(AppDatabase appDb) {
       ''', [
         sampleId, nextBarcode(), p['id'], p['pid'], p['name_en'], age, unit, profile, p['doctor'], p['phone'], day,
         jsonEncode([for (final x in (b['panels'] as List?) ?? const []) '$x']), str(b['notes'], 4000), user,
-        str(b['specimen'], 100) ?? 'Serum', priority, str(b['location'], 100), status, jsonEncode(tests),
+        str(b['specimen'], 100), priority, str(b['location'], 100), status, jsonEncode(tests),
         jsonEncode(orderIds),
       ]);
       final id = db.lastInsertRowId;
@@ -472,8 +473,10 @@ Router lisRoutes(AppDatabase appDb) {
     if (r == null) return notFound('Sample not found', code: 'lis_sample_not_found');
     if (r['status'] == 'Rejected') return badRequest('This sample was rejected', code: 'lis_sample_rejected');
     final b = await body(request);
+    // 1.28.1: results are written once and are final (released) at once,
+    // to print; a final result can be corrected the same way (audited).
     final stage = str(b['stage']) ?? 'draft';
-    if (!const ['draft', 'review'].contains(stage)) return badRequest('Invalid stage', code: 'invalid_input');
+    if (!const ['draft', 'review', 'released'].contains(stage)) return badRequest('Invalid stage', code: 'invalid_input');
     final user = userOf(request)!.username;
     final results = Map<String, dynamic>.from(decodeMap(r['results']));
     final stages = Map<String, dynamic>.from(stagesOf(r));
@@ -488,7 +491,7 @@ Router lisRoutes(AppDatabase appDb) {
       for (final e in raw.entries) {
         final k = '${e.key}';
         final v = str(e.value) ?? '';
-        if ((stages[k] as Map?)?['stage'] == 'released') {
+        if ((stages[k] as Map?)?['stage'] == 'released' && stage != 'released') {
           if (v != '${results[k] ?? ''}') locked++;
           continue;
         }
@@ -498,12 +501,18 @@ Router lisRoutes(AppDatabase appDb) {
           continue;
         }
         if (int.tryParse(k) != null && !tests.contains(int.parse(k))) tests.add(int.parse(k));
+        final now = DateTime.now().toUtc().toIso8601String();
         if ('${results[k] ?? ''}' != v) {
+          final old = results[k];
           results[k] = v;
-          stages[k] = {'stage': stage, 'by': user, 'at': DateTime.now().toUtc().toIso8601String()};
+          stages[k] = {
+            'stage': stage, 'by': user, 'at': now,
+            if (stage == 'released') 'releasedBy': user,
+            if (stage == 'released' && old != null && (stages[k] as Map?)?['stage'] == 'released') 'note': 'Corrected from $old',
+          };
           changed++;
-        } else if ((stages[k] as Map?)?['stage'] == 'draft' && stage == 'review') {
-          stages[k] = {...(stages[k] as Map), 'stage': 'review'};
+        } else if ((stages[k] as Map?)?['stage'] != stage && lisStages.indexOf(stage) > lisStages.indexOf('${(stages[k] as Map?)?['stage'] ?? 'draft'}')) {
+          stages[k] = {...(stages[k] as Map? ?? {}), 'stage': stage, if (stage == 'released') 'releasedBy': user, '${stage}At': now};
           changed++;
         }
       }
@@ -535,8 +544,9 @@ Router lisRoutes(AppDatabase appDb) {
             [r['id'], tid, name, value, str(c['flag'], 4), str(c['limits'], 100), user]);
         audit(request, 'CRITICAL_DETECTED', '$name $value (${str(c['flag'], 4) ?? ''}) on ${r['sample_id']}', r['id'] as int);
       }
-      audit(request, 'RESULTS_SAVED', '${r['sample_id']}: $changed result(s) as $stage${locked > 0 ? ', $locked released left unchanged' : ''}',
-          r['id'] as int);
+      audit(request, stage == 'released' ? 'RESULTS_FINAL' : 'RESULTS_SAVED',
+          '${r['sample_id']}: $changed result(s) as $stage${locked > 0 ? ', $locked released left unchanged' : ''}', r['id'] as int);
+      completeIfReleased(r['id'] as int);
     });
     return sampleResponse(r['id'] as int);
   });

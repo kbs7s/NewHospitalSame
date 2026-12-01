@@ -4,7 +4,7 @@
 import { api } from '../../api.js';
 import { s } from '../../i18n.js';
 import { h, put, icon, button, dialog, field, toast, confirmDialog } from '../../ui.js';
-import { LAB_DEPARTMENTS, department, labRange, labCriticalOf } from '../../lab_model.js';
+import { LAB_DEPARTMENTS, department, labRange, labCriticalOf, labStandardOf } from '../../lab_model.js';
 import { LAB_STANDARD } from '../../lab_std.js';
 import { downloadCsv } from '../../csv.js';
 import { tr, card, table, deptLabel, nameAr } from './common.js';
@@ -50,21 +50,38 @@ export function page(L) {
         try { t ? await api.put(`/api/lab/tests/${t.id}`, body) : await api.post('/api/lab/tests', body); await reload(); } catch (e) { toast(s.couldNotSave(e.message), 'error'); }
       }
       // The BioMed LIS standard list: only the tests whose code is not in the catalog yet.
+      // The LIS file's whole test list: the tests the catalog does not have
+      // are added, and the ones it has (same code) take the file's units,
+      // normal ranges for men, women and children, and options.
       async function addStandard() {
-        const have = new Set(list.map((t) => String(t.code || '').toLowerCase()).filter(Boolean));
-        const missing = LAB_STANDARD.filter((x) => !have.has(x.code));
-        if (!missing.length) { toast(tr('All standard tests are already in the catalog', 'كل الفحوص القياسية موجودة في الدليل'), 'info'); return; }
-        const ok = await confirmDialog(tr('Add standard tests', 'إضافة الفحوص القياسية'),
-          `${tr(`${missing.length} tests will be added (with normal ranges for men, women and children, and critical limits):`, `ستُضاف ${missing.length} فحصاً (مع المدى الطبيعي للرجال والنساء والأطفال والحدود الحرجة):`)}\n${missing.map((x) => x.name).join('، ')}`);
+        const byStd = new Map();
+        for (const t of list) { const st = labStandardOf(t); if (st && !byStd.has(st.code)) byStd.set(st.code, t); }
+        const missing = LAB_STANDARD.filter((x) => !byStd.has(x.code));
+        // Each test goes in the panel most of its section already uses here
+        // ("Complete Blood Count (CBC)", not a second "CBC").
+        const votes = new Map();
+        for (const t of list) { const st = labStandardOf(t); if (!st || !(t.group || '').trim()) continue; const m = votes.get(st.group) || new Map(); m.set(t.group, (m.get(t.group) || 0) + 1); votes.set(st.group, m); }
+        const groupFor = (x) => { const m = votes.get(x.group); return m ? [...m.entries()].sort((a, b) => b[1] - a[1])[0][0] : x.group; };
+        const same = (a, b) => (a ?? null) === (b ?? null);
+        const changed = LAB_STANDARD.filter((x) => byStd.has(x.code)).map((x) => [x, byStd.get(x.code)]).filter(([x, t]) =>
+          !same(t.unit, x.unit || null) || !same(t.refLow, x.refLow) || !same(t.refHigh, x.refHigh) || !same(t.refLowF, x.refLowF) || !same(t.refHighF, x.refHighF)
+          || !same(t.refLowC, x.refLowC) || !same(t.refHighC, x.refHighC) || !same(t.refText, x.refText) || (t.options || []).join('|') !== (x.options || []).join('|') || !t.active
+          || (t.group || '') !== groupFor(x));
+        if (!missing.length && !changed.length) { toast(tr(`All ${LAB_STANDARD.length} tests of the LIS file are in the catalog with its normal ranges`, `كل فحوص ملف المختبر (${LAB_STANDARD.length}) موجودة في الدليل بمداها الطبيعي`), 'info'); return; }
+        const ok = await confirmDialog(tr('Import the tests & normal ranges from the LIS file', 'استيراد الفحوص والمدى الطبيعي من ملف المختبر'),
+          `${tr(`${missing.length} test(s) will be added and ${changed.length} updated to the file's unit and normal ranges (men, women, children):`, `سيُضاف ${missing.length} فحصاً ويُحدّث ${changed.length} إلى وحدة الملف ومداه الطبيعي (رجال، نساء، أطفال):`)}\n${[...missing.map((x) => `+ ${x.name}`), ...changed.map(([x]) => `↻ ${x.name}`)].join('\n')}`);
         if (!ok) return;
-        let added = 0;
+        let added = 0; let updated = 0;
         const failed = [];
+        const fields = (x) => ({ unit: x.unit || null, refLow: x.refLow, refHigh: x.refHigh, refText: x.refText, refLowF: x.refLowF, refHighF: x.refHighF, refLowC: x.refLowC, refHighC: x.refHighC, options: x.options || [] });
         for (const x of missing) {
-          const body = { name: x.name, unit: x.unit || null, refLow: x.refLow, refHigh: x.refHigh, refText: x.refText, code: x.code, group: x.group, refLowF: x.refLowF, refHighF: x.refHighF, refLowC: x.refLowC, refHighC: x.refHighC, options: x.options || [], calculated: !!x.calculated, dept: x.dept };
-          try { await api.post('/api/lab/tests', body); added++; } catch (e) { failed.push(`${x.name}: ${e.message}`); }
+          try { await api.post('/api/lab/tests', { name: x.name, code: x.code, group: groupFor(x), calculated: !!x.calculated, dept: x.dept, ...fields(x) }); added++; } catch (e) { failed.push(`${x.name}: ${e.message}`); }
         }
-        toast(tr(`${added} tests added`, `أُضيف ${added} فحصاً`), failed.length ? 'warning' : 'success');
-        if (failed.length) console.warn('Standard tests not added:', failed);
+        for (const [x, t] of changed) {
+          try { await api.put(`/api/lab/tests/${t.id}`, { name: t.name, code: t.code, group: groupFor(x), calculated: t.calculated, dept: department(t), active: true, ...fields(x) }); updated++; } catch (e) { failed.push(`${t.name}: ${e.message}`); }
+        }
+        toast(tr(`${added} added, ${updated} updated`, `أُضيف ${added} وحُدّث ${updated}`), failed.length ? 'warning' : 'success');
+        if (failed.length) console.warn('Tests not imported:', failed);
         await reload();
       }
       const exportCsv = () => {
@@ -76,7 +93,7 @@ export function page(L) {
           if (!(await confirmDialog(s.labAddCatalog, s.labAddCatalogBody || ''))) return;
           try { const res = await api.post('/api/lab/tests/catalog', {}); toast(s.labCatalogAdded ? s.labCatalogAdded(res.added || 0) : String(res.added || 0), 'success'); reload(); } catch (e) { toast(s.actionFailed(e.message), 'error'); }
         } }),
-        button(tr('Add standard tests', 'إضافة الفحوص القياسية'), { kind: 'outlined', icon: 'library_add_outlined', small: true, onClick: addStandard }),
+        button(tr('Import all tests & normal ranges from the LIS file', 'استيراد كل الفحوص والمدى الطبيعي من ملف المختبر'), { icon: 'library_add_outlined', small: true, onClick: addStandard }),
         button(s.labExport, { kind: 'outlined', icon: 'file_download_outlined', small: true, disabled: !list.length, onClick: exportCsv }),
         button(s.labA4Settings, { kind: 'outlined', icon: 'tune_rounded', small: true, onClick: () => L.go('settings', { section: 'a4' }) }));
 

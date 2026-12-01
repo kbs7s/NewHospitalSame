@@ -31,7 +31,7 @@ export function page(L) {
       h('div.lis-bar', h('span', { style: { width: `${(n / maxDept) * 100}%` } })))));
 
     // The pipeline: samples per status.
-    const pipeline = ['Collected', 'Received', 'Accepted', 'Processing', 'Completed', 'Rejected'];
+    const pipeline = ['Ordered', 'Accepted', 'Processing', 'Completed'];
     const maxP = Math.max(1, ...pipeline.map((k) => bs[k] || 0));
     const pipe = h('div.lis-columns', pipeline.map((k) => h('div.lis-col',
       h('b', String(bs[k] || 0)), h(`div.lis-col-bar.${k.toLowerCase()}`, { style: { height: `${Math.max(4, ((bs[k] || 0) / maxP) * 100)}%` } }), h('span', statusBadge(k)))));
@@ -71,32 +71,27 @@ export function page(L) {
         ];
       }), { empty: tr('No active orders', 'لا توجد طلبات نشطة') });
 
-    const rejects = samples.filter((x) => x.status === 'Rejected');
-    const reasons = new Map();
-    for (const x of rejects) reasons.set(x.rejectReason || '—', (reasons.get(x.rejectReason || '—') || 0) + 1);
 
     put(host,
       card(tr('Main clinical laboratory operations center', 'مركز عمليات المختبر السريري الرئيسي'), {
-        sub: tr('Live from the server: every department, sample, turnaround and verification queue', 'بيانات مباشرة من الخادم لكل الأقسام والعينات وزمن الإنجاز وقوائم التحقق'),
+        sub: tr('Live from the server: every department, sample and turnaround', 'بيانات مباشرة من الخادم لكل الأقسام والعينات وزمن الإنجاز'),
       }, h('div.lis-quick',
-        h('button.lis-btn.blue', { type: 'button', onclick: () => L.go('patients') }, icon('person_add_alt_outlined', 18), tr('Register patient', 'تسجيل مريض')),
-        h('button.lis-btn.indigo', { type: 'button', onclick: () => L.go('samples') }, icon('qr_code_2_rounded', 18), tr('New order / sample', 'طلب / عينة جديدة')),
-        h('button.lis-btn.green', { type: 'button', onclick: () => L.go('ws') }, icon('science_outlined', 18), tr('Enter results', 'إدخال النتائج')),
-        h('button.lis-btn.violet', { type: 'button', onclick: () => L.go('verify') }, icon('fact_check_outlined', 18), tr('Verify queue', 'قائمة التحقق')),
+        h('button.lis-btn.blue', { type: 'button', onclick: () => L.go('patients') }, icon('person_add_alt_outlined', 18), tr('Register patient & tube label', 'تسجيل مريض وملصق الأنبوب')),
+        h('button.lis-btn.green', { type: 'button', onclick: () => L.go('ws') }, icon('science_outlined', 18), tr('Write results', 'كتابة النتائج')),
         h('button.lis-btn.dark', { type: 'button', onclick: () => L.go('a4') }, icon('print_outlined', 18), tr('Print A4 report', 'طباعة تقرير A4')))),
       h('div.lis-kpis',
         kpi(tr('Registered patients', 'المرضى المسجلون'), S.patients, 'blue', 'people_outline', 'patients'),
-        kpi(tr('Total samples', 'إجمالي العينات'), S.samples, 'indigo', 'qr_code_2_rounded', 'samples'),
-        kpi(tr('Awaiting collection', 'بانتظار السحب'), bs.Ordered, 'amber', 'schedule_rounded', 'samples'),
-        kpi(tr('Samples accepted', 'عينات مقبولة'), (bs.Accepted || 0) + (bs.Received || 0) + (bs.Collected || 0), 'green', 'task_alt_rounded', 'samples'),
-        kpi(tr('In processing', 'قيد التحليل'), bs.Processing, 'sky', 'science_outlined', 'ws'),
-        kpi(tr('Awaiting verification', 'بانتظار التحقق'), S.pendingVerification, 'violet', 'fact_check_outlined', 'verify'),
+        kpi(tr('Total samples', 'إجمالي العينات'), S.samples, 'indigo', 'qr_code_2_rounded', 'archive'),
+        kpi(tr('Ward orders waiting', 'طلبات الردهات المنتظرة'), bs.Ordered, 'amber', 'schedule_rounded', 'ws'),
+        kpi(tr('Samples waiting for results', 'عينات بانتظار النتائج'), (bs.Accepted || 0) + (bs.Received || 0) + (bs.Collected || 0), 'green', 'task_alt_rounded', 'ws'),
+        kpi(tr('Results partly written', 'نتائج غير مكتملة'), bs.Processing, 'sky', 'science_outlined', 'ws'),
+        kpi(tr('QC rejects today', 'رفض ضبط الجودة اليوم'), S.qcRejected, 'violet', 'multiline_chart_rounded', 'qc'),
         kpi(tr('Completed reports', 'تقارير مكتملة'), bs.Completed, 'green', 'description_outlined', 'archive'),
         kpi(tr('Critical values (LL/HH)', 'القيم الحرجة (LL/HH)'), S.criticalOpen, 'red', 'notification_important_outlined', 'critical'),
-        kpi(tr('Rejected samples', 'عينات مرفوضة'), bs.Rejected, 'red', 'block_rounded', 'samples'),
-        kpi(tr('STAT / urgent open', 'عاجل / STAT مفتوح'), S.statOpen, 'amber', 'bolt_rounded', 'samples'),
+        kpi(tr('Reagents low / expired', 'كواشف ناقصة'), S.lowStock, 'red', 'inventory_outlined', 'stock'),
+        kpi(tr('STAT / urgent open', 'عاجل / STAT مفتوح'), S.statOpen, 'amber', 'bolt_rounded', 'ws'),
         kpi(tr('Tests ordered (open)', 'فحوص مطلوبة (مفتوحة)'), S.testsOpen, 'sky', 'checklist_rounded', 'ws'),
-        kpi(tr('Tests in pipeline', 'فحوص قيد الإنجاز'), S.testsInPipeline, 'slate', 'hourglass_top_rounded', 'verify')),
+        kpi(tr('Results still to write', 'نتائج لم تُكتب بعد'), S.testsInPipeline, 'slate', 'hourglass_top_rounded', 'ws')),
       h('div.lis-grid3',
         card(tr('Tests by department', 'الفحوص حسب القسم'), { sub: tr('Live distribution', 'توزيع مباشر') }, deptCount.size ? deptBars : h('div.lis-sub', tr('No tests yet', 'لا توجد فحوص بعد'))),
         card(tr('Sample & result pipeline', 'مسار العينات والنتائج'), { sub: tr('Workflow stages', 'مراحل العمل') }, pipe),
@@ -107,9 +102,6 @@ export function page(L) {
         }, orders),
         card(tr('Department workload', 'عبء العمل حسب القسم'), null,
           deptCount.size ? deptBars.cloneNode(true) : h('div.lis-sub', '—'),
-          h('div.lis-sec-title', tr('Sample rejection reasons', 'أسباب رفض العينات')),
-          rejects.length ? h('div.lis-reasons', [...reasons.entries()].map(([r, n]) => h('div', h('span', r), h('b', String(n)))))
-            : h('div.lis-ok', tr('No rejected samples (100% pre-analytical acceptance).', 'لا توجد عينات مرفوضة (قبول 100% قبل التحليل).')),
           S.lowStock ? h('div.lis-warn', icon('inventory_outlined', 16), tr(`${S.lowStock} reagent(s) at or below minimum stock`, `${S.lowStock} من الكواشف عند الحد الأدنى أو أقل`)) : null,
           S.unmatched ? h('div.lis-warn', icon('settings_input_component_outlined', 16), tr(`${S.unmatched} analyzer result(s) held unmatched`, `${S.unmatched} نتيجة جهاز غير مطابقة بانتظار المراجعة`)) : null)),
       h('div.lis-sub', { style: { textAlign: 'end' } }, tr(`Updated ${when(new Date().toISOString())}`, `آخر تحديث ${when(new Date().toISOString())}`)));

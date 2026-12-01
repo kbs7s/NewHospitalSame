@@ -25,6 +25,18 @@ The browser version has a new look: a split-screen sign-in, a new shell and side
 - **Tested on the real server:** admin, nurse and reception, in Arabic and English, through every department and page (45 for admin), with no errors.
 - **Preview without the hospital server:** `npm install && npm start` runs `server.js`, a **demo** server with made-up data, on port 3000, as AI Studio does. It is only for previewing the design. It is not part of the server package, and it must never be used in place of `hospital_server.exe`.
 
+## Version 1.28.1: a simpler lab — register, label, write, print
+
+- **Removed:** the Microbiology & AST page, the Samples & barcodes page (and its tube-type choice), and the Validation & approval page with its verify / release roles.
+- **Patient registration & tube label** is one page:
+  - Search the **hospital's records** by name, file number or phone. The name, sex, age, phone, doctor and room come from there, and the lab patient is linked to the hospital file. A patient registered before is found again, not duplicated.
+  - Only the **name** is required. Sex, age (in years), phone and doctor are shown; the rest is under "More details (optional)".
+  - Tick the tests (panel chips or a search) and press **Save & print tube label**: the sample is made and its label prints.
+  - Today's samples are listed beside the form, to reprint a label or write the results. A ward order pulled in from Analyzers & HIS also prints its label.
+- **Results: write & print:** the results are written once. **Save & print report** makes them final and prints the A4 report at once, with no approval step. A mistake is corrected the same way; the old value is kept in the audit trail.
+- **All tests from the LIS file:** the catalog's **Import all tests & normal ranges from the LIS file** adds the file's tests the catalog lacks and gives the existing ones the file's unit and normal ranges (men, women, children). Each test goes into the panel its section already uses. Running it again changes nothing.
+- **Server 1.28.1:** the name in English or Arabic is enough to register, a sample has no tube type unless one is given, and results can be saved as final in one step. There is 1 new test; all 386 pass.
+
 ## Version 1.28.0: the Lab is the BioMed LIS program
 
 The old lab screen is gone. The Lab department is now the BioMed LIS program, with all of its 14 pages. Everything is kept on the server, so every lab PC sees the same samples. Reports from before 1.28 show as completed samples with released results.
@@ -95,13 +107,13 @@ The old lab screen is gone. The Lab department is now the BioMed LIS program, wi
 
 ## Server source (`backend/`)
 
-The server's Dart source is now in `backend/`: 37 route files, the database, and 56 test files with 385 tests.
+The server's Dart source is now in `backend/`: 37 route files, the database, and 56 test files with 386 tests.
 - **Version 1.26.0:** the source you sent was 1.25.0. It now has the browser-version part that the 1.26.0 exe had: `lib/utils/web_app.dart` and the `--web-dir` option.
   - It serves the `web` folder on every path that is not `/api`.
   - It refuses anything outside that folder and hidden files.
   - It sends the security headers.
   - Browsers revalidate each file, so after an update they load the new version without Ctrl+F5.
-- **Tests:** `cd backend && dart pub get && dart test` (Dart 3.13.3). All 385 pass.
+- **Tests:** `cd backend && dart pub get && dart test` (Dart 3.13.3). All 386 pass.
 - **Windows exe:** built by GitHub Actions (`.github/workflows/build-server.yml`) on a Windows machine.
   - It runs the tests first.
   - It then packages `hospital_server.exe`, `web/`, the install scripts and the guides.

@@ -773,3 +773,17 @@ button.or-chip { cursor: pointer; }
 .lis-money b { display: block; font-size: 15px; }
 .lis-userlist { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; max-height: 220px; overflow-y: auto; }
 select.box.call-S { color: #047857; font-weight: 800; } select.box.call-I { color: #B45309; font-weight: 800; } select.box.call-R { color: #B91C1C; font-weight: 800; }
+
+/* 1.28.1: registration with the hospital lookup, the tests and the tube label. */
+.lis-hospital { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 14px; border: 1px dashed #93C5FD; background: color-mix(in srgb, #2563EB 5%, var(--surface)); }
+.lis-hospital b { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
+.lis-hits { display: flex; flex-direction: column; gap: 4px; }
+.lis-hit { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font: inherit; color: var(--text); text-align: start; cursor: pointer; }
+.lis-hit:hover { border-color: #2563EB; }
+.lis-hit .lis-sub:last-child { grid-column: 1 / -1; }
+.lis-more summary { cursor: pointer; font-size: 12.5px; font-weight: 800; color: #2563EB; margin-bottom: 10px; }
+.lis-chip { border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; background: var(--surface); font: inherit; font-size: 12px; font-weight: 700; color: var(--text-muted); cursor: pointer; }
+.lis-chip.on { background: #2563EB; border-color: #2563EB; color: #fff; }
+.lis-presets { gap: 6px; }
+.lis-actionrow { display: flex; flex-wrap: wrap; gap: 8px; }
+.lis-actionrow .lis-btn.indigo { flex: 1 1 260px; padding: 12px; }

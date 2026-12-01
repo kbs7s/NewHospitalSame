@@ -185,6 +185,23 @@ void main() {
     expect(bill['paid'], true);
   });
 
+  test('1.28.1: a name is enough; results are written once, final at once, and can be corrected', () async {
+    final na = await labTest('na', 'Sodium', low: 135, high: 145, unit: 'mmol/L');
+    final (c, p) = await call('POST', '/api/lis/patients', {'nameAr': 'زينب علي'});
+    expect(c, 201, reason: '$p');
+    expect(p['nameEn'], 'زينب علي');
+    final smp = (await call('POST', '/api/lis/samples', {'labPatientId': p['id'], 'tests': [na], 'status': 'Accepted'})).$2 as Map;
+    expect(smp['specimen'], isNull);
+    final (_, fin) = await call('PUT', '/api/lis/samples/${smp['id']}/results', {'results': {'$na': '136'}, 'stage': 'released'});
+    expect(fin['stages']['$na']['stage'], 'released');
+    expect(fin['stages']['$na']['releasedBy'], 'tech1');
+    expect(fin['status'], 'Completed');
+    final (_, fix) = await call('PUT', '/api/lis/samples/${smp['id']}/results', {'results': {'$na': '138'}, 'stage': 'released'});
+    expect(fix['results']['$na'], '138');
+    expect(fix['stages']['$na']['note'], 'Corrected from 136');
+    expect((await call('GET', '/api/lis/audit')).$2.map((a) => a['action']), contains('RESULTS_FINAL'));
+  });
+
   test('only Admin and Lab', () async {
     final nurse = await s.makeUser('n1', 'Nurse');
     expect((await call('GET', '/api/lis/samples', null, nurse)).$1, 403);

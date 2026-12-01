@@ -1,6 +1,5 @@
-// Settings, roles & audit: the lab's identity and A4 report (header,
-// layout, signatories, quick remarks), who may verify and who may release
-// results, and the lab's audit trail.
+// Settings & audit: the lab's identity and A4 report (header, layout,
+// signatories, quick remarks) and the lab's audit trail.
 import { api } from '../../api.js';
 import { s } from '../../i18n.js';
 import { h, put, field, button, toast, spinner } from '../../ui.js';
@@ -54,35 +53,6 @@ function a4Settings(L) {
 
 }
 
-function roles(L) {
-  const host = h('div', spinner());
-  const admin = L.user.role === 'Admin';
-  (async () => {
-    let users = [];
-    if (admin) { try { users = (await api.get('/api/users')).filter((u) => ['Lab', 'Admin'].includes(u.role) && !u.disabled); } catch { /* none */ } }
-    const st = L.lis;
-    const pick = (key, label, hint) => {
-      const chosen = new Set(st[key] || []);
-      const box = h('div.lis-userlist', users.length ? users.map((u) => {
-        const cb = h('input', { type: 'checkbox', disabled: !admin });
-        cb.checked = chosen.has(u.username);
-        cb.onchange = () => { if (cb.checked) chosen.add(u.username); else chosen.delete(u.username); };
-        return h('label.lis-check-inline', cb, h('span', `${u.username}${u.fullName ? ` — ${u.fullName}` : ''} (${u.role})`));
-      }) : h('div.lis-sub', (st[key] || []).join('، ') || tr('Every lab user', 'كل مستخدمي المختبر')));
-      return { el: h('div.lis-field.wide', h('span', label), h('div.lis-sub', hint), box), get: () => [...chosen] };
-    };
-    const ap = pick('approvers', tr('May approve & release results (lab director, pathologists)', 'يحق لهم اعتماد وإصدار النتائج (مدير المختبر، الأطباء الاختصاصيون)'), tr('None ticked: every lab user may release.', 'إذا لم يُحدد أحد: يحق لكل مستخدمي المختبر الإصدار.'));
-    const ve = pick('verifiers', tr('May verify results technically (senior technologists)', 'يحق لهم التحقق الفني (الفنيون الأقدم)'), tr('None ticked: every lab user may verify. Approvers may always verify.', 'إذا لم يُحدد أحد: يحق للجميع التحقق. ويحق للمعتمدين التحقق دائماً.'));
-    put(host, card(tr('Roles: verification & release (RBAC)', 'الصلاحيات: التحقق والإصدار'), {
-      sub: tr(`You: ${L.lis.canVerify ? 'may verify' : 'may not verify'}, ${L.lis.canRelease ? 'may release' : 'may not release'}`, `أنت: ${L.lis.canVerify ? 'يحق لك التحقق' : 'لا يحق لك التحقق'}، ${L.lis.canRelease ? 'يحق لك الإصدار' : 'لا يحق لك الإصدار'}`),
-    }, ap.el, ve.el,
-    admin ? h('button.lis-btn.blue', { type: 'button', onclick: async () => {
-      try { L.lis = await api.put('/api/lis/settings', { approvers: ap.get(), verifiers: ve.get() }); toast(tr('Saved', 'تم الحفظ'), 'success'); } catch (e) { toast(e.message, 'error'); }
-    } }, tr('Save roles', 'حفظ الصلاحيات')) : h('div.lis-sub', tr('Only Admin changes these.', 'المدير فقط يغيّر هذه الصلاحيات.'))));
-  })();
-  return host;
-}
-
 function auditTrail() {
   let rows = null;
   let q = '';
@@ -107,6 +77,5 @@ function auditTrail() {
 export function page(L) {
   return h('div.lis-stack',
     card(tr('Laboratory identity & A4 report signatories', 'هوية المختبر وتواقيع تقرير A4'), null, a4Settings(L)),
-    roles(L),
     auditTrail());
 }

@@ -1,9 +1,9 @@
 // The lab department as the BioMed LIS program ("BioMed Main Clinical
-// LIS"): one grouped menu with fourteen pages, everything kept on the
+// LIS"): one grouped menu with eleven pages, everything kept on the
 // server (/api/lis and /api/lab). Core operations: dashboard, patient
-// registration, samples & barcodes, the result-entry workstation,
-// validation & approval, the critical results log. Specialised: cultures &
-// AST, the A4 report, the archive & trends. Quality and admin: Westgard QC,
+// registration with the tests and the tube label, writing the results
+// (final at once, then printed), the critical results log. Reports: the A4
+// report, the archive & trends. Quality and admin: Westgard QC,
 // analyzers & HIS orders, the test catalog, reagents & billing, settings,
 // permissions & audit.
 import { api } from '../api.js';
@@ -16,11 +16,8 @@ import { tr } from './lis/common.js';
 const PAGES = {
   dash: () => import('./lis/dashboard.js'),
   patients: () => import('./lis/patients.js'),
-  samples: () => import('./lis/samples.js'),
   ws: () => import('./lis/workstation.js'),
-  verify: () => import('./lis/verify.js'),
   critical: () => import('./lis/critical.js'),
-  micro: () => import('./lis/micro.js'),
   a4: () => import('./lis/report.js'),
   archive: () => import('./lis/report.js'),
   qc: () => import('./lis/qc.js'),
@@ -30,7 +27,7 @@ const PAGES = {
   settings: () => import('./lis/admin.js'),
 };
 // Pages opened by number before 1.28 (admin's "Lab tests" opens the catalog).
-const OLD = { 0: 'ws', 1: 'a4', 2: 'catalog', 3: 'archive', 4: 'settings', 5: 'dash' };
+const OLD = { 0: 'ws', 1: 'a4', 2: 'catalog', 3: 'archive', 4: 'settings', 5: 'dash', samples: 'patients', verify: 'ws', micro: 'dash' };
 
 export function render(el, ctx) {
   let page = OLD[ctx.params?.page] || ctx.params?.page || 'dash';
@@ -98,14 +95,11 @@ export function render(el, ctx) {
     const groups = [
       [tr('Core operations', 'العمليات الأساسية'), [
         ['dash', tr('Main dashboard', 'لوحة التحكم الرئيسية'), 'space_dashboard_outlined', h('span.lab-nav-live', tr('Live', 'مباشر'))],
-        ['patients', tr('Patient registration', 'تسجيل المرضى'), 'person_add_alt_outlined', b(S.patients, 'slate')],
-        ['samples', tr('Samples & barcodes', 'العينات والباركود'), 'qr_code_2_rounded', b(open, 'blue')],
-        ['ws', tr('Result entry workstation', 'محطة إدخال النتائج'), 'science_outlined', b(S.byStatus?.Processing, 'amber')],
-        ['verify', tr('Validation & approval', 'التحقق والاعتماد'), 'fact_check_outlined', b(S.pendingVerification, 'violet')],
+        ['patients', tr('Patient registration & tube label', 'تسجيل المريض وملصق الأنبوب'), 'person_add_alt_outlined', b(S.patients, 'slate')],
+        ['ws', tr('Results: write & print', 'كتابة النتائج وطباعتها'), 'science_outlined', b(open, 'amber')],
         ['critical', tr('Critical results log', 'سجل النتائج الحرجة'), 'notification_important_outlined', b(S.criticalOpen, 'red')],
       ]],
-      [tr('Specialised & reports', 'التخصصي والتقارير'), [
-        ['micro', tr('Microbiology & AST', 'الأحياء المجهرية والحساسية'), 'coronavirus_outlined', null],
+      [tr('Reports', 'التقارير'), [
         ['a4', tr('A4 report generator', 'مولّد تقرير A4'), 'description_outlined', null],
         ['archive', tr('Patient archive & trends', 'أرشيف المرضى والمنحنيات'), 'inventory_2_outlined', null],
       ]],
@@ -114,7 +108,7 @@ export function render(el, ctx) {
         ['analyzers', tr('Analyzers & HIS hub', 'الأجهزة وربط المستشفى'), 'settings_input_component_outlined', b(S.unmatched, 'amber')],
         ['catalog', tr('Test catalog & ranges', 'دليل الفحوص والقيم المرجعية'), 'checklist_rounded', null],
         ['stock', tr('Reagents & billing', 'الكواشف والحسابات'), 'inventory_outlined', b(S.lowStock, 'red')],
-        ['settings', tr('Settings, roles & audit', 'الإعدادات والصلاحيات والتدقيق'), 'admin_panel_settings_outlined', null],
+        ['settings', tr('Settings & audit', 'الإعدادات والتدقيق'), 'admin_panel_settings_outlined', null],
       ]],
     ];
     const scan = h('input.box.dense', { type: 'search', placeholder: tr('Scan sample barcode…', 'امسح باركود العينة...'), dir: 'ltr' });

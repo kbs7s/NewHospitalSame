@@ -4,6 +4,7 @@
 // patient index without duplicates.
 import { api } from '../../api.js';
 import { h, put, toast, spinner, dialog, button } from '../../ui.js';
+import { printLabLabel } from '../../print/lab_label.js';
 import { tr, card, table, field, input, select, when } from './common.js';
 
 const SAMPLE_HL7 = (id) => `MSH|^~\\&|SYSMEX_XN1000|MAIN_LAB|BIOMED_LIS|HOSP|20261107163000||ORU^R01|MSG001|P|2.5
@@ -107,7 +108,8 @@ export function page(L) {
       if (!p) p = await api.post('/api/lis/patients', { nameEn: o.patientName || o.pid, pid: o.pid, gender: o.patientSex === 'Female' ? 'Female' : 'Male', doctor: o.patientDoctor || null, category: 'Inpatient' });
       const ids = list.map((x) => L.tests.find((t) => (x.code != null && t.code === x.code) || t.name === x.testName || t.id === x.testId)?.id).filter(Boolean);
       if (!ids.length) return toast(tr('None of these tests is in the catalog', 'لا يوجد أي من هذه الفحوص في الدليل'), 'error');
-      const smp = await api.post('/api/lis/samples', { labPatientId: p.id, tests: ids, priority: list.some((x) => x.priority === 'urgent') ? 'Urgent' : 'Routine', status: 'Ordered', location: tr('Ward order', 'طلب من الردهة'), orderIds: list.map((x) => x.id), notes: list.map((x) => x.notes).filter(Boolean).join('؛ ') || null });
+      const smp = await api.post('/api/lis/samples', { labPatientId: p.id, tests: ids, priority: list.some((x) => x.priority === 'urgent') ? 'Urgent' : 'Routine', status: 'Accepted', location: tr('Ward order', 'طلب من الردهة'), orderIds: list.map((x) => x.id), notes: list.map((x) => x.notes).filter(Boolean).join('؛ ') || null });
+      printLabLabel({ sampleId: smp.sampleId || '', patientName: smp.patientName, pid: p.code, day: smp.day, tests: list.map((x) => x.testName).slice(0, 3).join(', ') });
       toast(tr(`Order pulled as ${smp.sampleId} for ${p.code}`, `سُحب الطلب كعينة ${smp.sampleId} للمريض ${p.code}`), 'success');
       load(); L.refreshSummary();
     } catch (e) { toast(e.message, 'error'); }

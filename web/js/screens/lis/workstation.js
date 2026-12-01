@@ -1,13 +1,16 @@
-// The result-entry workstation: pick a sample, see the patient banner, and
-// type each ordered test in the LIS table (code / department, name EN /
-// AR, result, unit, matched range, flag, formula, stage, previous). Worked
-// out tests fill themselves; critical values are logged when saved.
+// Writing the results: pick a sample, see the patient banner, and type each
+// ordered test in the LIS table (code / department, name EN / AR, result,
+// unit, matched range, flag, formula, previous). Worked-out tests fill
+// themselves. Saving makes them final at once and the report prints; there
+// is no approval step. Critical values are logged when saved.
 import { api } from '../../api.js';
 import { h, put, toast, spinner, icon } from '../../ui.js';
 import { department, labCalculated, isCritical, byDept } from '../../lab_model.js';
 import { patientReports, previousValues, deltaPercent, openTrend } from '../lab_trend.js';
 import { printLabLabel } from '../../print/lab_label.js';
-import { tr, card, select, statusBadge, stageBadge, priorityBadge, flagPill, deptLabel, sampleTests, resultFlag, rangeText, critLimits, nameAr, criticalsOf, ageText, specimenLabel, when, emptyIcon } from './common.js';
+import { printLabA4 } from '../../print/lab.js';
+import { a4Args } from './report.js';
+import { tr, card, select, statusBadge, priorityBadge, flagPill, deptLabel, sampleTests, resultFlag, rangeText, critLimits, nameAr, criticalsOf, ageText, specimenLabel, when, emptyIcon } from './common.js';
 
 export function page(L) {
   let samples = null;
@@ -20,8 +23,6 @@ export function page(L) {
   const notes = h('textarea.box', { rows: 3, placeholder: tr('Technician comment (sample quality, repeats…)', 'ملاحظة الفني (جودة العينة، الإعادة...)') });
   const interp = h('textarea.box', { rows: 3, placeholder: tr('Clinical interpretation printed on the report', 'التفسير السريري المطبوع في التقرير') });
 
-  const stageOf = (t) => smp?.stages?.[t.id]?.stage || (values[t.id] ? 'draft' : null);
-  const released = (t) => stageOf(t) === 'released';
 
   function recalc() {
     const byCode = {};
@@ -31,7 +32,7 @@ export function page(L) {
     const calc = labCalculated(byCode, { sex: smp.gender, ageYears: smp.ageUnit === 'Years' && !Number.isNaN(ageN) ? ageN : null, units });
     for (const t of sampleTests(smp, L.tests)) {
       const v = t.code ? calc[t.code] : null;
-      if (v != null && values[t.id] !== v && !released(t)) {
+      if (v != null && values[t.id] !== v) {
         values[t.id] = v;
         const inp = host.querySelector(`[data-test="${t.id}"]`);
         if (inp && inp.value !== v) inp.value = v;
@@ -68,8 +69,9 @@ export function page(L) {
     } catch { /* none */ }
   }
 
-  async function save(stage) {
+  async function save(print = false) {
     if (busy || !smp) return;
+    const stage = 'released';
     busy = true; draw();
     try {
       const out = Object.fromEntries(sampleTests(smp, L.tests).map((t) => [t.id, String(values[t.id] ?? '').trim()]));
@@ -77,7 +79,8 @@ export function page(L) {
         results: out, stage, notes: notes.value.trim(), interpretation: interp.value.trim(), criticals: criticalsOf(smp, L.tests, out),
       });
       values = { ...smp.results };
-      toast(stage === 'review' ? tr('Submitted for technical review', 'أُرسلت النتائج للمراجعة الفنية') : tr('Draft saved', 'حُفظت المسودة'), 'success');
+      toast(tr('Results saved', 'حُفظت النتائج'), 'success');
+      if (print) printLabA4(a4Args(smp, L, L.a4.includeEmpty));
       L.refreshSummary();
       refreshList();
     } catch (e) { toast(e.message, 'error'); }
@@ -91,20 +94,19 @@ export function page(L) {
   }
 
   function row(t) {
-    const rel = released(t);
     let control;
     if (t.options?.length) {
-      control = h('select.box', { dataset: { test: t.id }, disabled: rel }, h('option', { value: '' }, '—'), t.options.map((o) => h('option', { value: o }, o)));
+      control = h('select.box', { dataset: { test: t.id } }, h('option', { value: '' }, '—'), t.options.map((o) => h('option', { value: o }, o)));
       control.value = values[t.id] || '';
       control.onchange = () => { values[t.id] = control.value; recalc(); };
     } else {
-      control = h('input.box', { type: 'text', dir: 'ltr', value: values[t.id] || '', readOnly: rel, dataset: { test: t.id }, placeholder: t.calculated ? tr('Auto-calculated', 'يُحسب تلقائياً') : tr('Enter value…', 'أدخل القيمة...'), class: t.calculated ? 'calc' : '' });
+      control = h('input.box', { type: 'text', dir: 'ltr', value: values[t.id] || '', dataset: { test: t.id }, placeholder: t.calculated ? tr('Auto-calculated', 'يُحسب تلقائياً') : tr('Enter value…', 'أدخل القيمة...'), class: t.calculated ? 'calc' : '' });
       control.addEventListener('input', () => { values[t.id] = control.value; recalc(); });
     }
     const p = previous[t.id];
     const d = p ? deltaPercent(values[t.id], p.value) : null;
     const st = smp.stages?.[t.id];
-    return h(`tr${t.calculated ? '.calc' : ''}${rel ? '.locked' : ''}`,
+    return h(`tr${t.calculated ? '.calc' : ''}`,
       h('td', h('b.lab-code', { dir: 'ltr' }, (t.code || '—').toUpperCase()), h('div.lab-sub', deptLabel(department(t)))),
       h('td', h('b', { dir: 'auto' }, t.name), nameAr(t) && nameAr(t) !== t.name ? h('div.lab-sub', { dir: 'rtl' }, nameAr(t)) : null),
       h('td.lab-entry', control),
@@ -114,7 +116,6 @@ export function page(L) {
       h('td.lab-formula', t.calculated ? h('div.lab-formula-text', tr('Worked out from the others', 'يُحسب من النتائج الأخرى')) : h('span.muted', tr('Direct analytical', 'قياس مباشر')),
         critLimits(t) ? h('div.lab-sub', `${tr('Critical', 'حرجة')} ⁦${critLimits(t)}⁩`) : null,
         st?.note ? h('div.lab-sub.amber', st.note) : null),
-      h('td', stageOf(t) ? stageBadge(stageOf(t)) : h('span.faint', '—')),
       h('td', p ? h('span.lab-prev', { title: p.day, class: d != null && Math.abs(d) >= 50 ? 'big' : '' }, `${p.value}${d != null && Math.abs(d) >= 50 ? ' ⚠' : ''}`) : h('span.faint', '—')));
   }
 
@@ -124,9 +125,9 @@ export function page(L) {
     pick.onchange = () => pick.value && open(Number(pick.value));
     const deptSel = select([['', tr('All departments', 'كل الأقسام')], ...['Hematology', 'Hormones', 'Chemistry'].map((d) => [d, deptLabel(d)])], dept);
     deptSel.onchange = () => { dept = deptSel.value; draw(); };
-    const top = card(tr('Result entry workstation', 'محطة إدخال النتائج'), { sub: tr('Choose a sample, or scan its barcode in the menu', 'اختر عينة أو امسح الباركود من القائمة') },
+    const top = card(tr('Write the results & print', 'كتابة النتائج وطباعتها'), { sub: tr('Choose a sample, or scan its barcode in the menu. Saved results are final and print at once.', 'اختر عينة أو امسح الباركود من القائمة. النتائج المحفوظة نهائية وتُطبع مباشرة.') },
       h('div.lis-toolbar', pick, deptSel));
-    if (!smp) return put(host, top, samples && !samples.length ? emptyIcon('science_outlined', tr('No open samples. Create one in Samples & barcodes.', 'لا توجد عينات مفتوحة. أنشئ عينة من صفحة العينات والباركود.')) : samples ? emptyIcon('science_outlined', tr('Choose a sample to enter its results', 'اختر عينة لإدخال نتائجها')) : spinner());
+    if (!smp) return put(host, top, samples && !samples.length ? emptyIcon('science_outlined', tr('No samples. Register the patient and tick the tests first.', 'لا توجد عينات. سجّل المريض واختر الفحوص أولاً.')) : samples ? emptyIcon('science_outlined', tr('Choose a sample to enter its results', 'اختر عينة لإدخال نتائجها')) : spinner());
     const list = sampleTests(smp, L.tests).filter((t) => !dept || department(t) === dept);
     const notOrdered = byDept(L.tests).filter((t) => t.active && !sampleTests(smp, L.tests).includes(t));
     const add = select([['', tr('+ Add a test to this sample', '+ إضافة فحص لهذه العينة')], ...notOrdered.map((t) => [String(t.id), `${(t.code || '').toUpperCase()} — ${t.name}`])], '');
@@ -144,16 +145,15 @@ export function page(L) {
       card(tr('Results', 'النتائج'), { actions: [counterHost] },
         h('div.lis-toolbar', add, h('span.lis-sub', tr(`Collected ${when(smp.collectedAt)} · received ${when(smp.receivedAt)}`, `السحب ${when(smp.collectedAt)} · الاستلام ${when(smp.receivedAt)}`))),
         h('div.lab-table-wrap', h('table.lab-table',
-          h('thead', h('tr', [tr('Dept / code', 'القسم / الرمز'), tr('Test name (EN / AR)', 'اسم الفحص'), tr('Result entry', 'إدخال النتيجة'), tr('Unit', 'الوحدة'), tr('Matched reference interval', 'المدى المرجعي المطابق'), tr('Flag', 'العلامة'), tr('Formula / note', 'المعادلة / ملاحظة'), tr('Stage', 'المرحلة'), tr('Previous', 'السابق')].map((x) => h('th', x)))),
-          h('tbody', list.length ? list.map(row) : h('tr', h('td', { colSpan: 9, style: { textAlign: 'center', padding: '20px' } }, tr('No tests in this department', 'لا توجد فحوص في هذا القسم'))))))),
+          h('thead', h('tr', [tr('Dept / code', 'القسم / الرمز'), tr('Test name (EN / AR)', 'اسم الفحص'), tr('Result entry', 'إدخال النتيجة'), tr('Unit', 'الوحدة'), tr('Matched reference interval', 'المدى المرجعي المطابق'), tr('Flag', 'العلامة'), tr('Formula / note', 'المعادلة / ملاحظة'), tr('Previous', 'السابق')].map((x) => h('th', x)))),
+          h('tbody', list.length ? list.map(row) : h('tr', h('td', { colSpan: 8, style: { textAlign: 'center', padding: '20px' } }, tr('No tests in this department', 'لا توجد فحوص في هذا القسم'))))))),
       h('div.lis-grid2',
         card(tr('Technician comment', 'ملاحظة الفني'), null, notes),
         card(tr('Clinical interpretation', 'التفسير السريري'), null, interp)),
       h('div.lis-actionbar',
-        h('button.lis-btn.slate', { type: 'button', disabled: busy || smp.status === 'Rejected', onclick: () => save('draft') }, icon('save_outlined', 18), tr('Save draft', 'حفظ كمسودة')),
-        h('button.lis-btn.violet', { type: 'button', disabled: busy || smp.status === 'Rejected', onclick: () => save('review') }, icon('send_rounded', 18), tr('Submit for technical review', 'إرسال للمراجعة الفنية')),
-        h('button.lis-btn.green', { type: 'button', onclick: () => L.go('verify', { sample: smp.id }) }, icon('fact_check_outlined', 18), tr('Open in verification', 'فتح في التحقق')),
-        h('button.lis-btn.dark', { type: 'button', onclick: () => L.go('a4', { sample: smp.id }) }, icon('print_outlined', 18), tr('A4 report', 'تقرير A4')),
+        h('button.lis-btn.green', { type: 'button', disabled: busy || smp.status === 'Rejected', onclick: () => save(true) }, icon('print_outlined', 18), tr('Save & print report', 'حفظ وطباعة التقرير')),
+        h('button.lis-btn.blue', { type: 'button', disabled: busy || smp.status === 'Rejected', onclick: () => save(false) }, icon('save_outlined', 18), tr('Save results', 'حفظ النتائج')),
+        h('button.lis-btn.outline', { type: 'button', onclick: () => L.go('a4', { sample: smp.id }) }, icon('description_outlined', 18), tr('A4 preview', 'معاينة A4')),
         h('button.lis-btn.outline', { type: 'button', onclick: () => printLabLabel({ sampleId: smp.sampleId || '', patientName: smp.patientName, pid: smp.patientCode || smp.pid || '', day: smp.day, tests: smp.specimen || '' }) }, icon('label_outline', 18), tr('Tube label', 'ملصق الأنبوب')),
         h('button.lis-btn.outline', { type: 'button', onclick: () => openTrend({ pid: smp.pid, name: smp.patientName, gender: smp.gender, tests: L.tests }) }, icon('timeline_outlined', 18), tr('Trends', 'المنحنيات'))));
     drawCounters();
@@ -162,7 +162,9 @@ export function page(L) {
   async function refreshList() {
     try {
       const all = await api.get('/api/lis/samples', { limit: '300' });
-      samples = all.filter((x) => !x.legacy && !['Rejected', 'Stored'].includes(x.status));
+      // Waiting for results first, then the finished ones (to correct or reprint).
+      const live = all.filter((x) => !x.legacy && x.status !== 'Rejected');
+      samples = [...live.filter((x) => x.status !== 'Completed' && x.status !== 'Stored'), ...live.filter((x) => x.status === 'Completed' || x.status === 'Stored')];
     } catch { samples = samples || []; }
     if (!smp) draw();
   }
