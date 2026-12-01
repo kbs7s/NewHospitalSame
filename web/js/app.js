@@ -407,10 +407,13 @@ function renderShell() {
     bandTabs.length ? h('div.band-tabs-row',
       h('div.band-tabs', bandTabs.map((t) => h(`button.band-tab${ui.tabs.indexOf(t) === ui.current ? '.on' : ''}`, {
         type: 'button',
+        dataset: { screen: t.screen },
         onclick: () => selectTab(ui.tabs.indexOf(t)),
       }, icon(t.icon, 17), h('span', t.label), t.badge > 0 ? h('span.count', t.badge > 99 ? '99+' : t.badge) : null)))) : null);
 
   const pageEl = h('main.page');
+  // Counts a screen puts on its department's tabs (setTabCount).
+  for (const [screen, n] of tabCounts) setTabCount(screen, n);
   const main = h('div.main',
     user.preview ? h('div.preview-banner', icon('visibility_outlined', 18), h('span', { style: { flex: 1 } }, s.previewBanner(s.roleLabel(user.role))), button(s.exitPreview, { kind: 'text', onClick: async () => { await api.logout(); window.close(); } })) : null,
     band, pageEl);
@@ -524,3 +527,16 @@ window.addEventListener('resize', () => {
 });
 
 boot();
+
+// A count on a band tab, set by the screen that knows it (the pharmacy's
+// prescriptions, drugs and patients). Kept so a redrawn shell shows it too.
+const tabCounts = new Map();
+export function setTabCount(screen, n) {
+  tabCounts.set(screen, n);
+  for (const b of document.querySelectorAll(`.band-tab[data-screen="${CSS.escape(screen)}"]`)) {
+    let c = b.querySelector('.count');
+    if (!(n > 0)) { c?.remove(); continue; }
+    if (!c) { c = document.createElement('span'); c.className = 'count'; b.append(c); }
+    c.textContent = n > 999 ? '999+' : String(n);
+  }
+}

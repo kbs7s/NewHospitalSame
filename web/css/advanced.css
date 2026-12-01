@@ -2324,3 +2324,11 @@ table.grid tr.click:hover td, .data-table tr.click:hover td {
   .req-row > :nth-child(2) { display: none; }
 }
 
+
+/* The pharmacy and billing tables keep the programs' dark header row. */
+.rx-table th {
+  background: #1E293B !important;
+  color: #E2E8F0 !important;
+  border-bottom-color: #1E293B !important;
+}
+:root[data-theme="dark"] .rx-table th { background: #0F172A !important; border-bottom-color: #0F172A !important; }

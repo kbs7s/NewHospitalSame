@@ -53,6 +53,7 @@ A new **Nursing station** page, the first page nurses see; Admin finds it in the
 ## Pharmacy and Billing (laid out as the prescriptions and accounts programs)
 
 **Pharmacy** (the five pages of the prescriptions program):
+- **Tab counts:** as in the program, the tabs show how many prescriptions, drugs and patients there are. The tables have the program's dark header row again (the new look had made it light; billing, prices and nursing use it too).
 - **New Rx / invoice:** full width, with no side preview squeezing the table.
   - The buttons are on top: new, save, delete (cancels a loaded Rx), and a recall list of the saved numbers.
   - "Preview and print" buttons for the Rx, the invoice, or both, open the pages as they print before saving.

@@ -12,6 +12,7 @@ import { askReason, sentForApproval, chip, today } from '../kit.js';
 import { printPharmacy, rxPreview, invoiceContent } from '../print/pharmacy.js';
 import { page as printPage, previewOf, PAPER } from '../print/engine.js';
 import { downloadCsv } from '../csv.js';
+import { setTabCount } from '../app.js';
 
 export const statusTone = (st) => ({ cash: 'var(--success)', account: '#2563EB' })[st] || '#7C3AED';
 const statusTag = (st) => h('span.badge', { style: { color: statusTone(st), background: `color-mix(in srgb, ${statusTone(st)} 10%, var(--surface))`, borderColor: `color-mix(in srgb, ${statusTone(st)} 30%, var(--surface))` } }, s.pharmacyStatus(st));
@@ -31,7 +32,15 @@ function rxTable(columns, rows, { empty, minWidth = 720 } = {}) {
 const card = (title, ic, trailing, ...children) => h('div.card.rx-card',
   title ? h('div.rx-card-head', h('b', ic ? icon(ic, 19, 'var(--brand)') : null, title), trailing || null) : null, children);
 
+// The counts on the pharmacy's tabs, as the program's tabs show them.
+function refreshTabCounts() {
+  api.page('/api/pharmacy/rx', {}, 0, 1).then((p) => setTabCount('rx-log', p.total)).catch(() => {});
+  api.get('/api/pharmacy/drugs').then((d) => setTabCount('rx-drugs', d.length)).catch(() => {});
+  api.get('/api/pharmacy/patients').then((d) => setTabCount('rx-patients', d.length)).catch(() => {});
+}
+
 export function render(el, ctx) {
+  refreshTabCounts();
   const which = ctx.name;
   if (which === 'rx-log') return logScreen(el, ctx);
   if (which === 'rx-drugs') return drugsScreen(el, ctx);
