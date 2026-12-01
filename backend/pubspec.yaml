@@ -1,6 +1,6 @@
 name: hospital_backend
 description: Local-network backend server for the Hospital Patient Flow system.
-version: 1.29.1
+version: 1.29.2
 publish_to: none
 
 environment:

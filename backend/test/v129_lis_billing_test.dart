@@ -91,5 +91,8 @@ void main() {
     expect((await call('GET', '/api/lis/samples?from=${d(now)}&to=${d(now)}')).$2.length, 1);
     expect((await call('GET', '/api/lis/samples?to=2000-01-01')).$2, isEmpty);
     expect((await call('GET', '/api/lis/samples?from=bad')).$1, 400);
+    final brief = (await call('GET', '/api/lis/samples?from=${d(now)}&brief=1')).$2 as List;
+    expect(brief.single.containsKey('results'), false);
+    expect(brief.single['tests'], [glu]);
   });
 }

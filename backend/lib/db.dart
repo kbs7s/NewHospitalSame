@@ -1255,6 +1255,11 @@ class AppDatabase {
       );
     ''');
     db.execute('CREATE INDEX IF NOT EXISTS idx_lab_audit_at ON lab_audit (at);');
+    // 1.29.2: found by the load test with a year of data — the patient list
+    // counted each patient's samples by scanning them all (4 s for 1,500
+    // patients and 30,000 samples, holding up every other device).
+    db.execute('CREATE INDEX IF NOT EXISTS idx_lab_reports_lab_patient ON lab_reports (lab_patient_id);');
+    db.execute('CREATE INDEX IF NOT EXISTS idx_lab_critical_report ON lab_critical (report_id);');
   }
 
   /// 1.21.0: the resident doctor's rounds (routes/round_routes.dart).

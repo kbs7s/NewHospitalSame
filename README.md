@@ -25,6 +25,13 @@ The browser version has a new look: a split-screen sign-in, a new shell and side
 - **Tested on the real server:** admin, nurse and reception, in Arabic and English, through every department and page (45 for admin), with no errors.
 - **Preview without the hospital server:** `npm install && npm start` runs `server.js`, a **demo** server with made-up data, on port 3000, as AI Studio does. It is only for previewing the design. It is not part of the server package, and it must never be used in place of `hospital_server.exe`.
 
+## Version 1.29.2: load-tested — 500 patients, 9 devices, a mini-PC
+
+The server was tested as the hospital will use it: 9 devices at once, on 2 CPU cores, with 500 patients and then with several years of data. It also ran through a burst of 20× real use with backups, and a power cut. There were no server errors, and 95% of requests answered within 0.2 s. See **LOAD_TEST.md**.
+- **Fixed:** with a year of data, the lab's patient list took 4 s and held up the other devices. Two new database indexes (added automatically at start) bring it to 0.02 s.
+- **Faster:** the lab period report downloads samples without their results.
+- **For IT:** the load test is `backend/tool/loadtest.mjs`. Run it only on a new, empty test database; it refuses otherwise.
+
 ## Version 1.29.1: reprint from the patient's row, and the daily / period lab report
 
 - **Reports from the patient's row:** in Lab → Patient registration, each patient with visits has a **Reports (n)** button. It lists all their samples (number, day, tests, status) with **Print report** (in the PC's chosen language), **Label** and **Results**, so there is no need to search the archive.

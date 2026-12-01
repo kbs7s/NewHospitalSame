@@ -68,7 +68,7 @@ export function page(L) {
     put(out, spinner());
     try {
       const [samples, crit] = await Promise.all([
-        api.get('/api/lis/samples', { from, to, limit: '5000' }),
+        api.get('/api/lis/samples', { from, to, limit: '5000', brief: '1' }),
         api.get('/api/lis/critical', { all: '1' }).catch(() => []),
       ]);
       const criticals = crit.filter((c) => { const d = utcDay(c.detectedAt); return d >= from && d <= to; });

@@ -33,7 +33,8 @@ const lisPriorities = ['Routine', 'Urgent', 'STAT'];
 ///   PUT  /api/lis/patients/:id             same fields
 ///
 ///   GET  /api/lis/samples?status=&q=&patient=&pending=1&day=&from=&to=&limit=   newest first (pending: results not
-///                                          released; from/to: a period of days, 1.29.1; limit up to 5000)
+///                                          released; from/to: a period of days, 1.29.1; limit up to 5000;
+///                                          brief=1: without results, stages and texts, 1.29.2)
 ///   GET  /api/lis/samples/:id
 ///   POST /api/lis/samples                  { labPatientId, specimen, priority, location?, status?, tests: [testId],
 ///                                            panels?, notes?, orderIds? }  → SMP-YYYY-NNNN with a barcode
@@ -368,7 +369,19 @@ Router lisRoutes(AppDatabase appDb) {
     }
     final limit = (int.tryParse(q['limit'] ?? '') ?? 300).clamp(1, 5000);
     final rows = db.select('$sampleSelect WHERE ${where.join(' AND ')} ORDER BY r.id DESC LIMIT $limit;', args);
-    return Response.ok(jsonEncode(rows.map(sampleJson).toList()), headers: _json);
+    // 1.29.2: brief=1 leaves out the results, stages and texts, for
+    // counting (the period report): a month is a few hundred KB, not MB.
+    final brief = q['brief'] == '1';
+    return Response.ok(
+        jsonEncode([
+          for (final r in rows)
+            if (brief) {
+              for (final e in sampleJson(r).entries)
+                if (!const {'results', 'stages', 'notes', 'interpretation', 'panels'}.contains(e.key)) e.key: e.value,
+            } else
+              sampleJson(r)
+        ]),
+        headers: _json);
   });
 
   router.get('/samples/<id>', (Request request, String id) {
