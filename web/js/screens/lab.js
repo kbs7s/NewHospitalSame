@@ -19,6 +19,7 @@ const PAGES = {
   ws: () => import('./lis/workstation.js'),
   critical: () => import('./lis/critical.js'),
   a4: () => import('./lis/report.js'),
+  daily: () => import('./lis/daily.js'),
   archive: () => import('./lis/report.js'),
   qc: () => import('./lis/qc.js'),
   analyzers: () => import('./lis/analyzers.js'),
@@ -102,6 +103,7 @@ export function render(el, ctx) {
       [tr('Reports', 'التقارير'), [
         ['a4', tr('A4 report generator', 'مولّد تقرير A4'), 'description_outlined', null],
         ['archive', tr('Patient archive & trends', 'أرشيف المرضى والمنحنيات'), 'inventory_2_outlined', null],
+        ['daily', tr('Daily & period report', 'التقرير اليومي ولفترة'), 'insights_outlined', null],
       ]],
       [tr('Quality, analyzers & admin', 'الجودة والأجهزة والإدارة'), [
         ['qc', tr('Quality control (Westgard)', 'ضبط الجودة (Westgard)'), 'multiline_chart_rounded', b(S.qcRejected, 'red')],

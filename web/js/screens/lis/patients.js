@@ -6,6 +6,9 @@ import { api } from '../../api.js';
 import { h, put, toast, spinner, icon } from '../../ui.js';
 import { byDept, department } from '../../lab_model.js';
 import { printLabLabel } from '../../print/lab_label.js';
+import { printLabA4 } from '../../print/lab.js';
+import { a4Args } from './report.js';
+import { dialog, button } from '../../ui.js';
 import { money } from '../../state.js';
 import { tr, card, table, field, input, select, detailedAge, when, deptLabel, priorityLabel, statusBadge, sampleTests } from './common.js';
 
@@ -200,6 +203,27 @@ export function page(L) {
         })), { empty: tr('No samples today', 'لا توجد عينات اليوم') })));
   }
 
+  // The patient's earlier samples: reprint a report or a label without the archive.
+  async function reports(p) {
+    let list;
+    try { list = await api.get('/api/lis/samples', { patient: String(p.id), limit: '200' }); } catch (e) { return toast(e.message, 'error'); }
+    const label = (x) => printLabLabel({ sampleId: x.sampleId || '', patientName: x.patientName, pid: p.code, day: x.day, tests: [...new Set(sampleTests(x, L.tests).map((t) => t.group || (t.code || '').toUpperCase()))].slice(0, 3).join(', ') });
+    await dialog({
+      title: tr(`Reports — ${p.nameEn} (${p.code})`, `التقارير — ${p.nameEn} (${p.code})`),
+      content: (close) => h('div', { style: { width: '760px', maxWidth: '100%' } }, table([tr('Sample', 'العينة'), tr('Day', 'اليوم'), tr('Tests', 'الفحوص'), tr('Status', 'الحالة'), ''],
+        list.map((x) => [
+          h('b.lis-mono', { dir: 'ltr' }, x.sampleId || '—'), h('span.lis-mono', { dir: 'ltr' }, x.day),
+          h('span.lis-sub', sampleTests(x, L.tests).map((t) => (t.code || t.name).toUpperCase()).join(', ')),
+          statusBadge(x.status),
+          h('div.lis-row-acts',
+            h('button.lis-mini.green.solid', { type: 'button', onclick: () => printLabA4(a4Args(x, L, L.a4.includeEmpty)) }, icon('print_outlined', 15), tr('Print report', 'طباعة التقرير')),
+            h('button.lis-mini', { type: 'button', onclick: () => label(x) }, icon('label_outline', 15), tr('Label', 'الملصق')),
+            h('button.lis-mini', { type: 'button', onclick: () => { close(); L.go('ws', { sample: x.id }); } }, tr('Results', 'النتائج'))),
+        ]), { empty: tr('No samples', 'لا توجد عينات') })),
+      actions: (close) => [button(tr('Close', 'إغلاق'), { kind: 'text', onClick: () => close() })],
+    });
+  }
+
   function drawList() {
     const search = h('input.box', { type: 'search', placeholder: tr('Search name, ID, phone, MRN…', 'ابحث بالاسم أو الرقم أو الهاتف أو السجل...'), value: q });
     let t;
@@ -211,7 +235,9 @@ export function page(L) {
           h('div', h('b', { dir: 'auto' }, p.nameEn), p.nameAr && p.nameAr !== p.nameEn ? h('div.lis-sub', { dir: 'rtl' }, p.nameAr) : null),
           h('div', p.gender === 'Female' ? tr('Female', 'أنثى') : tr('Male', 'ذكر'), h('div.lis-sub', detailedAge(p.dob))),
           h('b', String(p.visits)),
-          h('button.lis-mini.blue.solid', { type: 'button', onclick: () => { fill(p); formHost.scrollIntoView({ behavior: 'smooth' }); } }, tr('+ New order', '+ طلب جديد')),
+          h('div.lis-row-acts',
+            p.visits ? h('button.lis-mini', { type: 'button', onclick: () => reports(p) }, icon('description_outlined', 15), tr(`Reports (${p.visits})`, `التقارير (${p.visits})`)) : null,
+            h('button.lis-mini.blue.solid', { type: 'button', onclick: () => { fill(p); formHost.scrollIntoView({ behavior: 'smooth' }); } }, tr('+ New order', '+ طلب جديد'))),
         ]), { empty: tr('No patients yet', 'لا يوجد مرضى بعد') })));
   }
 

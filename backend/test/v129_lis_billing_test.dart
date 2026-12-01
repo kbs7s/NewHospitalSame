@@ -82,4 +82,14 @@ void main() {
     expect(c, 200, reason: '$done');
     expect(done['invoiceTotal'], 5000);
   });
+  test('1.29.1: samples by a period of days', () async {
+    final glu = await labTest('fbs', 'Glucose');
+    final p = (await call('POST', '/api/lis/patients', {'nameEn': 'Period'})).$2 as Map;
+    await call('POST', '/api/lis/samples', {'labPatientId': p['id'], 'tests': [glu]});
+    final now = DateTime.now();
+    String d(DateTime t) => '${t.year}-${'${t.month}'.padLeft(2, '0')}-${'${t.day}'.padLeft(2, '0')}';
+    expect((await call('GET', '/api/lis/samples?from=${d(now)}&to=${d(now)}')).$2.length, 1);
+    expect((await call('GET', '/api/lis/samples?to=2000-01-01')).$2, isEmpty);
+    expect((await call('GET', '/api/lis/samples?from=bad')).$1, 400);
+  });
 }

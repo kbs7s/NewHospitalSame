@@ -3,7 +3,7 @@
 import { store } from './store.js';
 import { errorText, isArabic } from './i18n.js';
 
-export const APP_VERSION = '1.29.0';
+export const APP_VERSION = '1.29.1';
 const TIMEOUT = 15000;
 
 export class ApiError extends Error {

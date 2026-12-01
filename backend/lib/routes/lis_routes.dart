@@ -32,7 +32,8 @@ const lisPriorities = ['Routine', 'Urgent', 'STAT'];
 ///                                            clinic?, address?, state?, notes? }   → code LP-YYYY-NNNN
 ///   PUT  /api/lis/patients/:id             same fields
 ///
-///   GET  /api/lis/samples?status=&q=&patient=&pending=1&day=   newest first (pending: results not released)
+///   GET  /api/lis/samples?status=&q=&patient=&pending=1&day=&from=&to=&limit=   newest first (pending: results not
+///                                          released; from/to: a period of days, 1.29.1; limit up to 5000)
 ///   GET  /api/lis/samples/:id
 ///   POST /api/lis/samples                  { labPatientId, specimen, priority, location?, status?, tests: [testId],
 ///                                            panels?, notes?, orderIds? }  → SMP-YYYY-NNNN with a barcode
@@ -349,6 +350,14 @@ Router lisRoutes(AppDatabase appDb) {
       where.add('r.day = ?');
       args.add(q['day']);
     }
+    // 1.29.1: a period, by the sample's day (YYYY-MM-DD, both ends included).
+    for (final (k, op) in [('from', '>='), ('to', '<=')]) {
+      final v = q[k] ?? '';
+      if (v.isEmpty) continue;
+      if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(v)) return badRequest('Invalid $k', code: 'invalid_input');
+      where.add('r.day $op ?');
+      args.add(v);
+    }
     // Waiting for verification: a new-style sample not completed or rejected.
     if (q['pending'] == '1') where.add("r.status IS NOT NULL AND r.status NOT IN ('Completed', 'Stored', 'Rejected')");
     final text = (q['q'] ?? '').trim().toLowerCase();
@@ -357,7 +366,7 @@ Router lisRoutes(AppDatabase appDb) {
           "OR COALESCE(r.phone, '') LIKE ? OR COALESCE(lp.name_ar, '') LIKE ? OR LOWER(COALESCE(lp.code, '')) LIKE ?)");
       args.addAll(List.filled(6, '%$text%'));
     }
-    final limit = (int.tryParse(q['limit'] ?? '') ?? 300).clamp(1, 1000);
+    final limit = (int.tryParse(q['limit'] ?? '') ?? 300).clamp(1, 5000);
     final rows = db.select('$sampleSelect WHERE ${where.join(' AND ')} ORDER BY r.id DESC LIMIT $limit;', args);
     return Response.ok(jsonEncode(rows.map(sampleJson).toList()), headers: _json);
   });

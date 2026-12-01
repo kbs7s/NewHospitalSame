@@ -25,6 +25,16 @@ The browser version has a new look: a split-screen sign-in, a new shell and side
 - **Tested on the real server:** admin, nurse and reception, in Arabic and English, through every department and page (45 for admin), with no errors.
 - **Preview without the hospital server:** `npm install && npm start` runs `server.js`, a **demo** server with made-up data, on port 3000, as AI Studio does. It is only for previewing the design. It is not part of the server package, and it must never be used in place of `hospital_server.exe`.
 
+## Version 1.29.1: reprint from the patient's row, and the daily / period lab report
+
+- **Reports from the patient's row:** in Lab → Patient registration, each patient with visits has a **Reports (n)** button. It lists all their samples (number, day, tests, status) with **Print report** (in the PC's chosen language), **Label** and **Results**, so there is no need to search the archive.
+- **Daily & period report** (Lab → Reports):
+  - Choose the days, or press **Today**, **Yesterday**, **Last 7 days** or **This month**.
+  - It shows the samples, patients, tests, completed samples, critical values and rejected samples, and the money **invoiced, collected and outstanding**.
+  - Tables: one line per day, the tests per department, and the most-asked tests.
+  - **Print A4** prints it in the screen's language; **Excel (CSV)** saves one line per sample.
+- **Server 1.29.1:** `GET /api/lis/samples` takes `from` and `to` (a period of days) and up to 5000 samples. There is 1 new test; all 389 pass.
+
 ## Version 1.29.0: lab prices, the automatic invoice, and the report in Arabic
 
 - **Prices:** each lab test's price is a line in the Billing price list linked to the test.
@@ -122,13 +132,13 @@ The old lab screen is gone. The Lab department is now the BioMed LIS program, wi
 
 ## Server source (`backend/`)
 
-The server's Dart source is now in `backend/`: 37 route files, the database, and 57 test files with 388 tests.
+The server's Dart source is now in `backend/`: 37 route files, the database, and 57 test files with 389 tests.
 - **Version 1.26.0:** the source you sent was 1.25.0. It now has the browser-version part that the 1.26.0 exe had: `lib/utils/web_app.dart` and the `--web-dir` option.
   - It serves the `web` folder on every path that is not `/api`.
   - It refuses anything outside that folder and hidden files.
   - It sends the security headers.
   - Browsers revalidate each file, so after an update they load the new version without Ctrl+F5.
-- **Tests:** `cd backend && dart pub get && dart test` (Dart 3.13.3). All 388 pass.
+- **Tests:** `cd backend && dart pub get && dart test` (Dart 3.13.3). All 389 pass.
 - **Windows exe:** built by GitHub Actions (`.github/workflows/build-server.yml`) on a Windows machine.
   - It runs the tests first.
   - It then packages `hospital_server.exe`, `web/`, the install scripts and the guides.

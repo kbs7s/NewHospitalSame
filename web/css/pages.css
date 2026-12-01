@@ -792,3 +792,6 @@ select.box.call-S { color: #047857; font-weight: 800; } select.box.call-I { colo
 .lis-check.priced { grid-template-columns: auto 64px minmax(0, 1fr) auto 86px; }
 .lis-price { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 12px; font-weight: 700; color: #047857; text-align: end; }
 .lis-lang { width: auto; min-width: 96px; }
+
+/* Numbers and codes stay on one line in the lab tables. */
+.lis-table .lis-mono, .lis-table .lab-code { white-space: nowrap; }
