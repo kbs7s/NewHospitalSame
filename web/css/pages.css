@@ -94,19 +94,67 @@
 .lab-cols { display: flex; gap: 12px; align-items: flex-start; }
 .lab-side { width: min(380px, 32%); flex: none; display: flex; flex-direction: column; gap: 12px; }
 .lab-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
-@media (max-width: 999px) { .lab-cols { flex-direction: column; } .lab-side { width: 100%; } }
+@media (max-width: 999px) { .lab-cols { flex-direction: column; align-items: stretch; } .lab-side { width: 100%; } }
 .panel-row { display: flex; align-items: center; gap: 10px; padding: 6px 10px; margin-bottom: 6px; border-radius: var(--r-sm); border: 1px solid var(--border); background: var(--surface); cursor: pointer; }
 .panel-row.on { background: var(--brand-soft); border-color: var(--brand); }
 .panel-row input, .check-row input { width: 18px; height: 18px; accent-color: var(--brand); flex: none; }
-.lab-row { display: grid; grid-template-columns: 5fr 3fr 70px 38px 84px 110px; gap: 8px; align-items: center; padding: 4px 0; }
-.lab-row.lab-head { font-size: 11.5px; font-weight: 800; color: var(--text-muted); border-bottom: 1px solid var(--divider); padding-bottom: 6px; margin-bottom: 2px; }
-@media (max-width: 559px) { .lab-row { grid-template-columns: 1fr 70px 38px; } .lab-row > :first-child { grid-column: 1 / -1; } .lab-row > :nth-child(5), .lab-row > :last-child { display: none; } .lab-row.lab-head { display: none; } }
-.lab-flag { text-align: center; font-weight: 800; border-radius: 6px; padding: 2px 0; }
-.lab-flag.bad { background: var(--surgery-tint); }
-/* Critical (panic) values: solid red, pulsing, as the BioMed LIS badges. */
-.lab-flag.crit { background: var(--surgery); animation: lab-pulse 1.8s infinite; }
 @keyframes lab-pulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--surgery) 45%, transparent); } 50% { box-shadow: 0 0 0 5px transparent; } }
-@media (prefers-reduced-motion: reduce) { .lab-flag.crit { animation: none; } }
+/* The lab menu (BioMed LIS item list) beside the page. */
+.lab-shell { display: flex; align-items: flex-start; min-height: 100%; }
+.lab-content { flex: 1; min-width: 0; container-type: inline-size; }
+.lab-panels { display: grid; grid-template-columns: 1fr; column-gap: 8px; }
+.lab-panels > div { grid-column: 1 / -1; }
+/* Beside the lab menu the results table needs the width: the panels go
+   above it, laid out across. */
+@container (max-width: 1199px) {
+  .lab-cols { flex-direction: column; align-items: stretch; } .lab-side { width: 100%; }
+  .lab-panels { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+}
+.lab-nav { width: 236px; flex: none; position: sticky; top: 0; align-self: flex-start; max-height: calc(100vh - 64px); overflow-y: auto; padding: 14px 10px; border-inline-end: 1px solid var(--border); background: var(--surface); display: flex; flex-direction: column; gap: 14px; min-height: calc(100vh - 64px); }
+.lab-nav-group { display: flex; flex-direction: column; gap: 2px; }
+.lab-nav-title { font-size: 10.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--text-faint); padding: 0 10px 4px; }
+.lab-nav-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--text-muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; text-align: start; }
+.lab-nav-item:hover { background: var(--surface-2, color-mix(in srgb, var(--text) 5%, transparent)); color: var(--text); }
+.lab-nav-item.on { background: var(--brand-soft); color: var(--brand); font-weight: 800; }
+.lab-nav-item:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.lab-nav-label { flex: 1; min-width: 0; line-height: 1.25; }
+.lab-nav-badge { flex: none; min-width: 22px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 800; text-align: center; color: #fff; }
+.lab-nav-badge.red { background: var(--surgery); } .lab-nav-badge.amber { background: var(--warning); } .lab-nav-badge.blue { background: var(--info, #0369A1); }
+.lab-nav-live { flex: none; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 800; color: var(--success); background: color-mix(in srgb, var(--success) 14%, transparent); }
+@media (max-width: 899px) {
+  .lab-shell { flex-direction: column; align-items: stretch; }
+  .lab-nav { width: auto; align-self: stretch; position: static; max-height: none; min-height: 0; flex-direction: row; overflow-x: auto; gap: 4px; padding: 8px 12px; border-inline-end: 0; border-bottom: 1px solid var(--border); }
+  .lab-nav-group { flex-direction: row; gap: 4px; }
+  .lab-nav-title { display: none; }
+  .lab-nav-item { width: auto; white-space: nowrap; }
+}
+/* The patient banner and the results table. */
+.lab-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; padding: 12px 16px; border-radius: 12px; background: #0F172A; color: #E2E8F0; }
+.lab-banner-label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #94A3B8; }
+.lab-banner-value { font-size: 14px; font-weight: 800; color: #fff; }
+.lab-banner-value.link { color: #7DD3FC; font-family: 'IBM Plex Mono', ui-monospace, monospace; }
+.lab-banner-status { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; background: rgba(16,185,129,.18); color: #6EE7B7; }
+.lab-banner-status.draft { background: rgba(245,158,11,.18); color: #FCD34D; }
+.lab-table-wrap { overflow-x: auto; margin: 0 -4px; }
+.lab-table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 820px; }
+.lab-table th { position: sticky; top: 0; background: var(--surface-2, var(--surface)); text-align: start; font-size: 11px; font-weight: 800; color: var(--text-muted); text-transform: uppercase; letter-spacing: .03em; padding: 8px; border-bottom: 1px solid var(--divider); white-space: nowrap; }
+.lab-table td { padding: 7px 8px; border-bottom: 1px solid var(--divider); vertical-align: middle; }
+.lab-table tr:last-child td { border-bottom: 0; }
+.lab-table tr.calc td { background: color-mix(in srgb, var(--brand) 4%, transparent); }
+.lab-table tbody tr:hover td { background: color-mix(in srgb, var(--brand) 6%, transparent); }
+.lab-code { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 12px; color: var(--brand); }
+.lab-sub { font-size: 11px; color: var(--text-faint); font-weight: 500; }
+.lab-entry { width: 130px; } .lab-entry input, .lab-entry select { width: 100%; }
+.lab-unit { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+.lab-formula { max-width: 210px; }
+.lab-formula-text { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 11px; color: var(--text-muted); }
+.lab-pill { display: inline-block; min-width: 30px; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 800; text-align: center; }
+.lab-pill.f-none { color: var(--text-faint); }
+.lab-pill.f-N { background: color-mix(in srgb, var(--success) 14%, transparent); color: var(--success); }
+.lab-pill.f-L { background: color-mix(in srgb, #2563EB 14%, transparent); color: #2563EB; }
+.lab-pill.f-H, .lab-pill.f-A { background: color-mix(in srgb, var(--warning) 16%, transparent); color: var(--warning); }
+.lab-pill.f-crit { background: var(--surgery); color: #fff; animation: lab-pulse 1.8s infinite; }
+@media (prefers-reduced-motion: reduce) { .lab-pill.f-crit { animation: none; } }
 .lab-prev { font-size: 12px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lab-prev.big { color: var(--warning); font-weight: 700; }
 .lab-crit-banner { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--r-md, 12px); border: 1px solid var(--surgery); background: var(--surgery-tint); color: var(--text); }

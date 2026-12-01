@@ -8,7 +8,7 @@ import { h, icon, iconButton, button, dialog, field, toast, fab, emptyState, spi
 import { sectionCard } from './patient_detail.js';
 import { dashTag } from '../dash.js';
 import { actionBar, bigButton, chip, today } from '../kit.js';
-import { LAB_DEPARTMENTS, department, byDept, rangeFor, labProfileOf, labCalculated, labSettings, labRange, labReportRows, labFlagFull, labCriticalOf, isCritical } from '../lab_model.js';
+import { LAB_DEPARTMENTS, department, byDept, rangeFor, labProfileOf, labCalculated, labSettings, labRange, labReportRows, labFlagFull, labCriticalOf, isCritical, labStandardOf } from '../lab_model.js';
 import { LAB_STANDARD } from '../lab_std.js';
 import { isArabic } from '../i18n.js';
 import { state } from '../state.js';
@@ -189,20 +189,37 @@ export async function render(el, ctx) {
   }
 
   // ---------------------------------------------------------------- pages
-  function draw() {
-    const tabs = [
-      [DASHBOARD, tr('Dashboard', 'لوحة المختبر'), 'space_dashboard_outlined', 0],
-      [0, s.labWorkstation, 'science_outlined', requestsByPatient().size],
-      [1, s.labPrintA4, 'description_outlined', 0],
-      [3, s.labTabArchive, 'inventory_2_outlined', 0],
-      [2, s.labTabCatalog, 'checklist_rounded', 0],
-      [4, s.labA4Settings, 'print_outlined', 0],
+  // The lab's own menu (the BioMed LIS item list): grouped items with
+  // their counts beside the page; a scrolling row on narrow screens.
+  function menu() {
+    const waiting = requestsByPatient().size;
+    const urgent = requests.filter((o) => o.priority === 'urgent').length;
+    const active = (tests || []).filter((t) => t.active).length;
+    const groupsList = [
+      [tr('Core operations', 'العمليات الأساسية'), [
+        [DASHBOARD, tr('Lab dashboard', 'لوحة المختبر'), 'space_dashboard_outlined', h('span.lab-nav-live', tr('Live', 'مباشر'))],
+        [0, tr('Result entry workstation', 'محطة إدخال النتائج'), 'science_outlined', waiting ? h(`span.lab-nav-badge.${urgent ? 'red' : 'amber'}`, String(waiting)) : null],
+      ]],
+      [tr('Reports', 'التقارير'), [
+        [1, tr('A4 report', 'تقرير A4'), 'description_outlined', null],
+        [3, tr('Patient archive & trends', 'أرشيف المرضى والمنحنيات'), 'inventory_2_outlined', null],
+      ]],
+      [tr('Quality & admin', 'الجودة والإدارة'), [
+        [2, tr('Test catalog & ranges', 'دليل الفحوص والقيم الطبيعية'), 'checklist_rounded', tests ? h('span.lab-nav-badge.blue', String(active)) : null],
+        [4, s.labA4Settings, 'print_outlined', null],
+      ]],
     ];
-    const band = h('div.band.inner-band', h('div.band-tabs', tabs.map(([i, label, ic, n]) => h(`button.band-tab${page === i ? '.on' : ''}`, { type: 'button', onclick: () => { page = i; if (i <= 1 || i === DASHBOARD) load(); else draw(); } }, icon(ic), h('span', label), n > 0 ? h('span.count', n) : null))));
+    return h('nav.lab-nav', { 'aria-label': tr('Lab', 'المختبر') }, groupsList.map(([title, items]) => h('div.lab-nav-group',
+      h('div.lab-nav-title', title),
+      items.map(([i, label, ic, badge]) => h(`button.lab-nav-item${page === i ? '.on' : ''}`, { type: 'button', 'aria-current': page === i ? 'page' : null, onclick: () => { page = i; if (i <= 1 || i === DASHBOARD) load(); else draw(); } },
+        icon(ic, 19), h('span.lab-nav-label', label), badge)))));
+  }
+
+  function draw() {
     let body;
     if (tests == null) body = loadError ? h('div.empty', s.couldNotLoad(loadError)) : spinner();
     else body = ({ 0: workstation, 1: a4Page, 2: catalogPage, 3: archivePage, 4: settingsPage, [DASHBOARD]: dashboardPage })[page]();
-    host.replaceChildren(band, body);
+    host.replaceChildren(h('div.lab-shell', menu(), h('div.lab-content', body)));
   }
 
   let refreshFlags = () => {};
@@ -282,14 +299,14 @@ export async function render(el, ctx) {
         h('div.chips', { style: { margin: '8px 0' } }, chip(s.filterAll, dept == null, () => { dept = null; draw(); }),
           LAB_DEPARTMENTS.map((d) => chip(s.labDeptLabel(d), dept === d, () => { dept = dept === d ? null : d; draw(); }))),
         g.size ? null : h('div.muted', s.labNoCatalog),
-        visible.map(([name, list], i) => [
+        h('div.lab-panels', visible.map(([name, list], i) => [
           i === 0 || department(visible[i - 1][1][0]) !== department(list[0]) ? h('div', { style: { fontWeight: 800, color: 'var(--brand)', fontSize: '12.5px', margin: '6px 0' } }, s.labDeptLabel(department(list[0]))) : null,
           h(`label.panel-row${panels.has(name) ? '.on' : ''}`,
             (() => { const cb = h('input', { type: 'checkbox' }); cb.checked = panels.has(name); cb.onchange = () => { if (cb.checked) panels.add(name); else panels.delete(name); draw(); }; return cb; })(),
             h('div', { style: { flex: 1, minWidth: 0 } },
               h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px' } }, h('b.ellipsis', { style: { flex: 1 } }, name || s.labGeneralPanel), dashTag(String(list.length), 'brand')),
               h('div.ellipsis', { style: { fontSize: '11px', color: 'var(--text-muted)' } }, list.map((t) => (t.code || t.name).toUpperCase()).join(', ')))),
-        ]),
+        ])),
       ],
     });
 
@@ -315,11 +332,12 @@ export async function render(el, ctx) {
         if (t) setFlag(cell, flagOf(t));
       });
     };
+    // Flag pills as the LIS: N green, L blue, H/A amber, LL/HH red (pulsing).
     const setFlag = (cell, f) => {
-      cell.className = 'lab-flag' + (isCritical(f) ? ' crit' : f && f !== 'N' ? ' bad' : '');
-      cell.textContent = !f ? '–' : f === 'N' ? '✓' : f;
-      cell.title = isCritical(f) ? tr('Critical value: phone the doctor', 'قيمة حرجة: أبلغ الطبيب هاتفياً') : '';
-      cell.style.color = !f ? 'var(--text-faint)' : f === 'N' ? 'var(--success)' : isCritical(f) ? '#fff' : 'var(--surgery)';
+      cell.className = `lab-pill f-${!f ? 'none' : isCritical(f) ? 'crit' : f}`;
+      cell.textContent = !f ? '–' : f;
+      cell.title = isCritical(f) ? tr('Critical value: phone the doctor', 'قيمة حرجة: أبلغ الطبيب هاتفياً')
+        : ({ N: tr('Normal', 'طبيعي'), L: tr('Low', 'منخفض'), H: tr('High', 'مرتفع'), A: tr('Abnormal', 'غير طبيعي') })[f] || '';
     };
 
     // ---- Critical (panic) results: a banner, and the phone call recorded in the remarks.
@@ -366,8 +384,9 @@ export async function render(el, ctx) {
     }
 
     const prevPainters = [];
-    const head = () => h('div.lab-row.lab-head', h('span', tr('Test', 'الفحص')), h('span', tr('Result', 'النتيجة')), h('span', tr('Unit', 'الوحدة')), h('span', tr('Flag', 'العلامة')),
-      h('span', tr('Previous', 'السابق')), h('span', { style: { textAlign: 'end' } }, tr('Normal range', 'المدى الطبيعي')));
+    const profileTag = () => ({ Male: tr('Adult M', 'رجال'), Female: tr('Adult F', 'نساء'), Child: tr('Child', 'أطفال') })[r.gender] || '';
+    const head = () => h('thead', h('tr', [tr('Dept / code', 'القسم / الرمز'), tr('Test name (EN / AR)', 'اسم الفحص'), tr('Result entry', 'إدخال النتيجة'), tr('Unit', 'الوحدة'),
+      tr('Matched reference interval', 'المدى المرجعي المطابق'), tr('Flag', 'العلامة'), tr('Formula / note', 'المعادلة / ملاحظة'), tr('Previous', 'السابق')].map((x) => h('th', x))));
     const row = (t) => {
       const rg = rangeFor(r.gender, t);
       let input;
@@ -395,17 +414,23 @@ export async function render(el, ctx) {
       paintPrev();
       prevPainters.push(paintPrev);
       const crit = labCriticalOf(t);
-      return h('div.lab-row',
-        h('div', h('b', { style: { fontSize: '13.5px' } }, t.name),
-          t.calculated || crit ? h('div.faint', { style: { fontSize: '11px' } }, [t.calculated ? s.labWorkedOut : null, crit ? critText(crit) : null].filter(Boolean).join(' · ')) : null),
-        input,
-        h('span.muted.ellipsis', { style: { fontSize: '12px' } }, t.unit || ''),
-        flagCell,
-        prevCell,
-        h('span.muted', { dir: 'ltr', style: { fontSize: '12px', fontWeight: 600, textAlign: 'end' } }, labRange(rg.low, rg.high, t.refText === 'Blood Type' ? null : t.refText)));
+      const std = labStandardOf(t);
+      const range = labRange(rg.low, rg.high, t.refText === 'Blood Type' ? null : t.refText);
+      const formula = std?.formula || (t.calculated ? s.labWorkedOut : null);
+      return h(`tr${t.calculated ? '.calc' : ''}`,
+        h('td', h('b.lab-code', { dir: 'ltr' }, (t.code || '—').toUpperCase()), h('div.lab-sub', s.labDeptLabel(department(t)))),
+        h('td', h('b', { dir: 'auto' }, t.name), std?.nameAr && std.nameAr !== t.name ? h('div.lab-sub', { dir: 'rtl' }, std.nameAr) : null),
+        h('td.lab-entry', input),
+        h('td.lab-unit', { dir: 'ltr' }, t.unit || ''),
+        h('td', range ? h('span', { dir: 'ltr' }, range) : h('span.muted', '—'), range && rg.low != null ? h('span.lab-sub', ` (${profileTag()})`) : null),
+        h('td', flagCell),
+        h('td.lab-formula', formula ? h('div.lab-formula-text', { dir: 'ltr' }, formula) : h('span.muted', tr('Direct analytical', 'قياس مباشر')),
+          crit ? h('div.lab-sub', critText(crit)) : null),
+        h('td', prevCell));
     };
     const selected = [...g.entries()].filter(([n]) => panels.has(n));
-    const entry = selected.length ? selected.map(([name, list]) => sectionCard({ title: name || s.labGeneralPanel, icon: 'science_outlined', accent: '#0369A1', children: [head(), list.map(row)] }))
+    const entry = selected.length ? selected.map(([name, list]) => sectionCard({ title: name || s.labGeneralPanel, icon: 'science_outlined', accent: '#0369A1',
+      children: h('div.lab-table-wrap', h('table.lab-table', head(), h('tbody', list.map(row)))) }))
       : h('div', { style: { height: '260px' } }, emptyState('vaccines_outlined', s.labNoPanelsSelected));
     const notes = h('textarea.box.lab-notes', { rows: 3, placeholder: s.labRemarksHint });
     notes.value = r.notes;
@@ -417,9 +442,19 @@ export async function render(el, ctx) {
         notes,
       ],
     });
+    // The LIS's patient banner over the results.
+    const cell = (label, value, opts = {}) => h('div.lab-banner-cell', h('div.lab-banner-label', label), h(`div.lab-banner-value${opts.link ? '.link' : ''}`, { dir: opts.dir }, value || '—'));
+    const banner = r.name.trim() ? h('div.lab-banner',
+      cell(tr('Patient name', 'اسم المريض'), r.name.trim()),
+      cell(tr('Age / sex', 'العمر / الجنس'), [r.age.trim() ? `${r.age.trim()} ${s.labAgeUnit(r.ageUnit)}` : null, s.labProfile(r.gender)].filter(Boolean).join(' / ')),
+      cell(tr('Sample', 'العينة'), r.sample.trim(), { link: true, dir: 'ltr' }),
+      cell(tr('Referring clinician', 'الطبيب المحيل'), r.doctor.trim()),
+      r.pid ? cell(tr('File no.', 'رقم الملف'), r.pid, { dir: 'ltr' }) : null,
+      h('span', { style: { flex: 1 } }),
+      h(`span.lab-banner-status${r.id == null ? '.draft' : ''}`, r.id == null ? s.labUnsaved : s.labReportNo(r.id))) : null;
     const view = h('div.page-pad', { style: { paddingBottom: '96px' } },
       bar, error ? h('div', { style: { color: 'var(--surgery)' } }, error) : null, patient,
-      h('div.lab-cols', h('div.lab-side', requestList, panelList), h('div.lab-main', counters, critBox, entry, remarks)));
+      h('div.lab-cols', h('div.lab-side', requestList, panelList), h('div.lab-main', banner, counters, critBox, entry, remarks)));
     setTimeout(refreshFlags, 0);
     return view;
   }
