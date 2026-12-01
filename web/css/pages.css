@@ -787,3 +787,8 @@ select.box.call-S { color: #047857; font-weight: 800; } select.box.call-I { colo
 .lis-presets { gap: 6px; }
 .lis-actionrow { display: flex; flex-wrap: wrap; gap: 8px; }
 .lis-actionrow .lis-btn.indigo { flex: 1 1 260px; padding: 12px; }
+
+/* 1.29.0: prices beside the tests; the report language. */
+.lis-check.priced { grid-template-columns: auto 64px minmax(0, 1fr) auto 86px; }
+.lis-price { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 12px; font-weight: 700; color: #047857; text-align: end; }
+.lis-lang { width: auto; min-width: 96px; }

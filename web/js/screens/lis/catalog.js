@@ -7,6 +7,7 @@ import { h, put, icon, button, dialog, field, toast, confirmDialog } from '../..
 import { LAB_DEPARTMENTS, department, labRange, labCriticalOf, labStandardOf } from '../../lab_model.js';
 import { LAB_STANDARD } from '../../lab_std.js';
 import { downloadCsv } from '../../csv.js';
+import { money } from '../../state.js';
 import { tr, card, table, deptLabel, nameAr } from './common.js';
 
 const critText = (c) => `${tr('Critical', 'حرجة')} \u2066${[c.low != null ? `≤${c.low}` : null, c.high != null ? `≥${c.high}` : null].filter(Boolean).join(' / ')}\u2069`;
@@ -15,7 +16,35 @@ export function page(L) {
   const host = h('div.lis-stack');
   let q = '';
   let dept = '';
-  async function reload() { await L.reloadTests(); draw(); }
+  // Prices: the price list's lines linked to a lab test (Billing's), set here by Admin.
+  let prices = {};
+  let services = null;
+  const admin = L.user.role === 'Admin';
+  async function loadPrices() {
+    try { prices = await api.get('/api/lis/prices'); } catch { prices = {}; }
+    if (admin) { try { services = await api.get('/api/billing/services', { includeInactive: 'true' }); } catch { services = null; } }
+  }
+  async function setPrice(t, ev) {
+    ev.stopPropagation();
+    const svc = (services || []).find((x) => x.labTestId === t.id);
+    const amount = field(tr('Price', 'السعر'), { value: svc ? String(svc.price) : '', placeholder: '5000' });
+    amount.input.type = 'number'; amount.input.min = '0';
+    const ok = await dialog({
+      title: tr(`Price — ${t.name}`, `السعر — ${t.name}`),
+      content: () => h('div', { style: { width: '360px', maxWidth: '100%', display: 'flex', flexDirection: 'column', gap: '8px', paddingTop: '6px' } },
+        amount, h('div.muted', { style: { fontSize: '12px' } }, tr('Saved in the Billing price list, linked to this test.', 'يُحفظ في قائمة أسعار الحسابات مرتبطاً بهذا الفحص.'))),
+      actions: (close) => [button(s.cancel, { kind: 'text', onClick: () => close(false) }), button(s.save, { onClick: () => close(true) })],
+    });
+    if (!ok) return;
+    const price = Math.round(Number(amount.input.value));
+    if (!(price >= 0)) return toast(tr('Enter a price', 'أدخل السعر'), 'error');
+    try {
+      if (svc) await api.put(`/api/billing/services/${svc.id}`, { price, active: true });
+      else await api.post('/api/billing/services', { name: t.name, price, labTestId: t.id, category: tr('Laboratory', 'المختبر') });
+      await loadPrices(); draw();
+    } catch (e) { toast(e.message, 'error'); }
+  }
+  async function reload() { await L.reloadTests(); await loadPrices(); draw(); }
   function draw() {
       const list = L.tests;
       const n = (v) => (v == null ? '' : String(v));
@@ -106,7 +135,7 @@ export function page(L) {
     const paintTable = () => {
       const qq = q.trim().toLowerCase();
       const shown = list.filter((t) => (!dept || department(t) === dept) && (!qq || [t.code, t.name, t.group].some((v) => String(v || '').toLowerCase().includes(qq))));
-      put(tableHost, table([tr('Code', 'الرمز'), tr('Test (EN / AR)', 'الفحص'), tr('Dept / panel', 'القسم / المجموعة'), tr('Unit', 'الوحدة'), tr('Men', 'رجال'), tr('Women', 'نساء'), tr('Children', 'أطفال'), tr('Critical limits', 'الحدود الحرجة'), ''],
+      put(tableHost, table([tr('Code', 'الرمز'), tr('Test (EN / AR)', 'الفحص'), tr('Dept / panel', 'القسم / المجموعة'), tr('Unit', 'الوحدة'), tr('Men', 'رجال'), tr('Women', 'نساء'), tr('Children', 'أطفال'), tr('Critical limits', 'الحدود الحرجة'), tr('Price', 'السعر'), ''],
         shown.map((t) => ({ cls: t.active ? 'click' : 'click lis-row-dim', onclick: () => edit(t), cells: [
           h('b.lab-code', { dir: 'ltr' }, (t.code || '—').toUpperCase()),
           h('div', h('b', { dir: 'auto' }, t.name), nameAr(t) ? h('div.lis-sub', { dir: 'rtl' }, nameAr(t)) : null, t.calculated ? h('div.lis-sub.violet', tr('Worked out', 'محسوب')) : null),
@@ -116,6 +145,8 @@ export function page(L) {
           h('span', { dir: 'ltr' }, t.refLowF != null || t.refHighF != null ? labRange(t.refLowF, t.refHighF) : '—'),
           h('span', { dir: 'ltr' }, t.refLowC != null || t.refHighC != null ? labRange(t.refLowC, t.refHighC) : '—'),
           (() => { const c = labCriticalOf(t); return c ? h('span.lis-sub.red', critText(c)) : '—'; })(),
+          admin && services ? h('button.lis-mini', { type: 'button', onclick: (e) => setPrice(t, e) }, prices[t.id] != null ? h('span', { dir: 'ltr' }, money(prices[t.id])) : tr('Set price', 'تحديد السعر'))
+            : h('span.lis-mono', { dir: 'ltr' }, prices[t.id] != null ? money(prices[t.id]) : '—'),
           t.active ? '' : h('span.lis-badge.slate', s.inactive),
         ] })), { empty: tr('No tests', 'لا توجد فحوص') }));
     };
@@ -126,5 +157,6 @@ export function page(L) {
     paintTable();
   }
   draw();
+  loadPrices().then(draw);
   return host;
 }

@@ -9,16 +9,21 @@ import { openTrend } from '../lab_trend.js';
 import { printLabLabel } from '../../print/lab_label.js';
 import { tr, card, table, select, statusBadge, a4Rows, ageText, sampleTests, when } from './common.js';
 
-export function a4Args(smp, L, includeEmpty) {
+// The report's language (English or Arabic), remembered on this PC.
+const LANG_KEY = 'pf.labReportLang';
+export const reportLang = () => { try { return localStorage.getItem(LANG_KEY) === 'ar' ? 'ar' : 'en'; } catch { return 'en'; } };
+const setReportLang = (v) => { try { localStorage.setItem(LANG_KEY, v); } catch { /* this tab only */ } };
+
+export function a4Args(smp, L, includeEmpty, lang = reportLang()) {
   const st = labSettings({ ...L.a4.raw, includeEmpty });
   const pending = !smp.legacy && sampleTests(smp, L.tests).some((t) => String(smp.results?.[t.id] ?? '').trim() && smp.stages?.[t.id]?.stage !== 'released');
   const remarks = [
-    pending ? tr('PRELIMINARY / UNVERIFIED REPORT — not valid for clinical decisions until released by the pathologist.', 'تقرير أولي غير معتمد — لا يُعتمد عليه سريرياً قبل اعتماد الطبيب الاختصاصي.') : null,
+    pending ? (lang === 'ar' ? 'تقرير أولي: لم تُحفظ كل النتائج بعد.' : 'PRELIMINARY REPORT: not all results are saved yet.') : null,
     smp.interpretation, smp.notes,
   ].filter(Boolean).join('\n');
   return {
     patientName: smp.patientName || '—', pid: smp.patientCode || smp.pid || '', age: ageText(smp) || null, profile: smp.gender, doctor: smp.doctor || null,
-    sampleId: smp.sampleId || null, date: new Date(smp.releasedAt ? String(smp.releasedAt).replace(' ', 'T') + 'Z' : smp.day || Date.now()), orders: a4Rows(smp, L.tests), settings: st, remarks,
+    lang, sampleId: smp.sampleId || null, date: new Date(smp.releasedAt ? String(smp.releasedAt).replace(' ', 'T') + 'Z' : smp.day || Date.now()), orders: a4Rows(smp, L.tests), settings: st, remarks,
   };
 }
 
@@ -34,15 +39,17 @@ export function reportPage(L) {
     const inc = h('input', { type: 'checkbox' });
     inc.checked = includeEmpty;
     inc.onchange = () => { includeEmpty = inc.checked; draw(); };
+    const langSel = select([['en', tr('Report in English', 'التقرير بالإنكليزية')], ['ar', tr('Report in Arabic', 'التقرير بالعربية')]], reportLang());
+    langSel.onchange = () => { setReportLang(langSel.value); draw(); };
     const top = card(tr('A4 report generator', 'مولّد تقرير A4'), { sub: tr('The report as it prints, with the lab\'s header, ranges, flags and signatories', 'التقرير كما يُطبع مع ترويسة المختبر والمدى والعلامات والتواقيع') },
-      h('div.lis-toolbar', pick, h('label.lis-check-inline', inc, h('span', tr('Include tests without a result', 'تضمين الفحوص بدون نتيجة'))),
+      h('div.lis-toolbar', pick, langSel, h('label.lis-check-inline', inc, h('span', tr('Include tests without a result', 'تضمين الفحوص بدون نتيجة'))),
         smp ? h('button.lis-btn.dark', { type: 'button', onclick: () => printLabA4(a4Args(smp, L, includeEmpty)) }, icon('print_outlined', 18), tr('Print A4 report', 'طباعة تقرير A4')) : null,
         smp ? h('button.lis-btn.outline', { type: 'button', onclick: () => L.go('ws', { sample: smp.id }) }, tr('Back to entry', 'العودة للإدخال')) : null,
         h('button.lis-btn.outline', { type: 'button', onclick: () => L.go('settings', { section: 'a4' }) }, tr('A4 settings', 'إعدادات A4'))));
     if (!smp) return put(host, top);
     const args = a4Args(smp, L, includeEmpty);
     const c = labA4Content(args);
-    const sheet = h('div.a4-sheet', { dir: 'ltr', style: { padding: c.margin.map((m) => `${m}mm`).join(' ') } }, c.watermark, h('div', { style: { position: 'relative' } }, c.content));
+    const sheet = h('div.a4-sheet', { dir: args.lang === 'ar' ? 'rtl' : 'ltr', style: { padding: c.margin.map((m) => `${m}mm`).join(' ') } }, c.watermark, h('div', { style: { position: 'relative' } }, c.content));
     put(host, top, h('div.a4-scroll', sheet));
   }
 

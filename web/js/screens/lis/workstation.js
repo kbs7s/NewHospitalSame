@@ -9,7 +9,7 @@ import { department, labCalculated, isCritical, byDept } from '../../lab_model.j
 import { patientReports, previousValues, deltaPercent, openTrend } from '../lab_trend.js';
 import { printLabLabel } from '../../print/lab_label.js';
 import { printLabA4 } from '../../print/lab.js';
-import { a4Args } from './report.js';
+import { a4Args, reportLang } from './report.js';
 import { tr, card, select, statusBadge, priorityBadge, flagPill, deptLabel, sampleTests, resultFlag, rangeText, critLimits, nameAr, criticalsOf, ageText, specimenLabel, when, emptyIcon } from './common.js';
 
 export function page(L) {
@@ -152,6 +152,7 @@ export function page(L) {
         card(tr('Clinical interpretation', 'التفسير السريري'), null, interp)),
       h('div.lis-actionbar',
         h('button.lis-btn.green', { type: 'button', disabled: busy || smp.status === 'Rejected', onclick: () => save(true) }, icon('print_outlined', 18), tr('Save & print report', 'حفظ وطباعة التقرير')),
+        (() => { const sel = select([['en', 'English'], ['ar', 'عربي']], reportLang()); sel.title = tr('Report language', 'لغة التقرير'); sel.className = 'box lis-lang'; sel.onchange = () => { try { localStorage.setItem('pf.labReportLang', sel.value); } catch { /* this tab */ } }; return sel; })(),
         h('button.lis-btn.blue', { type: 'button', disabled: busy || smp.status === 'Rejected', onclick: () => save(false) }, icon('save_outlined', 18), tr('Save results', 'حفظ النتائج')),
         h('button.lis-btn.outline', { type: 'button', onclick: () => L.go('a4', { sample: smp.id }) }, icon('description_outlined', 18), tr('A4 preview', 'معاينة A4')),
         h('button.lis-btn.outline', { type: 'button', onclick: () => printLabLabel({ sampleId: smp.sampleId || '', patientName: smp.patientName, pid: smp.patientCode || smp.pid || '', day: smp.day, tests: smp.specimen || '' }) }, icon('label_outline', 18), tr('Tube label', 'ملصق الأنبوب')),

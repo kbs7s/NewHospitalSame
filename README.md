@@ -25,6 +25,21 @@ The browser version has a new look: a split-screen sign-in, a new shell and side
 - **Tested on the real server:** admin, nurse and reception, in Arabic and English, through every department and page (45 for admin), with no errors.
 - **Preview without the hospital server:** `npm install && npm start` runs `server.js`, a **demo** server with made-up data, on port 3000, as AI Studio does. It is only for previewing the design. It is not part of the server package, and it must never be used in place of `hospital_server.exe`.
 
+## Version 1.29.0: lab prices, the automatic invoice, and the report in Arabic
+
+- **Prices:** each lab test's price is a line in the Billing price list linked to the test.
+  - Admin sets it in Lab → Test catalog (the **Price** column). Others see it there.
+  - On registration each test shows its price, and the selected total shows beside the count ("2 selected · 9,000 IQD").
+- **Automatic invoice:** **Save & print tube label** also makes the invoice, one line per priced test.
+  - A walk-in becomes an outside-patient invoice (name, phone, age, sex). A patient linked to a hospital file gets an invoice on that file.
+  - The message shows the invoice number and total for the cashier. Billing sees the invoice in its list and takes the payment there, and the lab shows paid / unpaid from it.
+  - **Never billed twice:** ward orders are already charged on the stay invoice, so a sample pulled from ward orders is never invoiced by the lab.
+  - The switch is in Lab → Settings & audit → *Make the invoice when the tube label is printed* (Admin; on by default). With it off, *Make invoice* in Reagents & billing makes it by hand.
+- **Report in Arabic or English:** chosen on the A4 report page or beside *Save & print report*, and remembered on each PC.
+  - The Arabic report has Arabic labels and test names (from the LIS file), with the English name under each.
+  - It is laid out right to left, with the numbers, units and ranges kept left to right.
+- **Server 1.29.0:** `GET /api/lis/prices` and `POST /api/lis/samples/:id/invoice`. The invoice is made at the sample's creation, and the sample now carries its invoice (number, total, paid, status). There are 2 new test files; all 388 tests pass.
+
 ## Version 1.28.1: a simpler lab — register, label, write, print
 
 - **Removed:** the Microbiology & AST page, the Samples & barcodes page (and its tube-type choice), and the Validation & approval page with its verify / release roles.
@@ -107,13 +122,13 @@ The old lab screen is gone. The Lab department is now the BioMed LIS program, wi
 
 ## Server source (`backend/`)
 
-The server's Dart source is now in `backend/`: 37 route files, the database, and 56 test files with 386 tests.
+The server's Dart source is now in `backend/`: 37 route files, the database, and 57 test files with 388 tests.
 - **Version 1.26.0:** the source you sent was 1.25.0. It now has the browser-version part that the 1.26.0 exe had: `lib/utils/web_app.dart` and the `--web-dir` option.
   - It serves the `web` folder on every path that is not `/api`.
   - It refuses anything outside that folder and hidden files.
   - It sends the security headers.
   - Browsers revalidate each file, so after an update they load the new version without Ctrl+F5.
-- **Tests:** `cd backend && dart pub get && dart test` (Dart 3.13.3). All 386 pass.
+- **Tests:** `cd backend && dart pub get && dart test` (Dart 3.13.3). All 388 pass.
 - **Windows exe:** built by GitHub Actions (`.github/workflows/build-server.yml`) on a Windows machine.
   - It runs the tests first.
   - It then packages `hospital_server.exe`, `web/`, the install scripts and the guides.

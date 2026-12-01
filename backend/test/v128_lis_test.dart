@@ -112,7 +112,7 @@ void main() {
 
     final audit = (await call('GET', '/api/lis/audit')).$2 as List;
     expect(audit.map((a) => a['action']), containsAll(['SAMPLE_CREATED', 'RESULTS_SAVED', 'CRITICAL_DETECTED', 'CRITICAL_READBACK',
-      'RESULTS_VERIFIED', 'RESULTS_RELEASED', 'RESULT_AMENDED', 'SETTINGS_RBAC']));
+      'RESULTS_VERIFIED', 'RESULTS_RELEASED', 'RESULT_AMENDED', 'SETTINGS']));
   });
 
   test('a report from before 1.28 reads as completed, its results released', () async {

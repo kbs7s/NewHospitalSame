@@ -6,6 +6,7 @@ import 'package:sqlite3/sqlite3.dart';
 
 import '../db.dart';
 import '../models/user.dart';
+import '../utils/money.dart';
 import '../utils/sessions.dart';
 
 const _json = {'content-type': 'application/json'};
@@ -57,6 +58,14 @@ const lisPriorities = ['Routine', 'Urgent', 'STAT'];
 ///   DELETE /api/lis/unmatched/:id          discarded
 ///   GET|POST /api/lis/inventory, PUT /api/lis/inventory/:id, POST /api/lis/inventory/:id/move { delta, note? }
 ///   GET  /api/lis/audit?q=&limit=          the lab's audit trail (every action above is written there)
+///
+/// 1.29.0, prices and the invoice:
+///   GET  /api/lis/prices                   { testId: price } from the price list's lab-test links
+///   POST /api/lis/samples                  the fee is the tests' prices; with autoInvoice (on unless
+///                                          turned off) the invoice is made at once. Never for a sample
+///                                          answering ward orders: those are on the stay invoice already.
+///   POST /api/lis/samples/:id/invoice      make the invoice now
+///   settings also carry autoInvoice (Admin)
 Router lisRoutes(AppDatabase appDb) {
   final db = appDb.db;
   final router = Router();
@@ -92,7 +101,7 @@ Router lisRoutes(AppDatabase appDb) {
     final raw = appDb.setting('lis_settings');
     final m = raw == null ? const {} : (jsonDecode(raw) as Map);
     List<String> list(Object? v) => [for (final x in (v as List?) ?? const []) '$x'];
-    return {'approvers': list(m['approvers']), 'verifiers': list(m['verifiers'])};
+    return {'approvers': list(m['approvers']), 'verifiers': list(m['verifiers']), 'autoInvoice': m['autoInvoice'] != false};
   }
 
   bool canRelease(AppUser u) {
@@ -248,8 +257,10 @@ Router lisRoutes(AppDatabase appDb) {
 
   const sampleSelect = '''
     SELECT r.*, lp.code AS lp_code, lp.name_ar AS lp_name_ar, lp.dob AS lp_dob, lp.category AS lp_category,
-      lp.mrn AS lp_mrn, lp.clinic AS lp_clinic
+      lp.mrn AS lp_mrn, lp.clinic AS lp_clinic,
+      inv.number AS inv_number, inv.total AS inv_total, inv.paid AS inv_paid, inv.status AS inv_status
     FROM lab_reports r LEFT JOIN lab_patients lp ON lp.id = r.lab_patient_id
+    LEFT JOIN invoices inv ON inv.id = r.invoice_id
   ''';
 
   /// Before 1.28 a report had no status and its results were final.
@@ -299,7 +310,13 @@ Router lisRoutes(AppDatabase appDb) {
         'releasedAt': r['released_at'],
         'rejectReason': r['reject_reason'],
         'fee': r['fee'],
-        'paid': r['paid'] == 1,
+        // Once invoiced, Billing's invoice says what was paid.
+        'paid': r['invoice_id'] != null ? r['inv_status'] == 'paid' : r['paid'] == 1,
+        'invoiceId': r['invoice_id'],
+        'invoiceNumber': r['inv_number'],
+        'invoiceTotal': r['inv_total'],
+        'invoicePaid': r['inv_paid'],
+        'invoiceStatus': r['inv_status'],
         'orderIds': decodeList(r['order_ids']),
         'createdBy': r['created_by'],
         'createdAt': r['created_at'],
@@ -368,6 +385,79 @@ Router lisRoutes(AppDatabase appDb) {
           if (int.tryParse('$x') != null) int.parse('$x')
       ];
 
+  /// The price of each lab test, from the price list (active prices linked to a test).
+  Map<int, (int, int, String)> prices() {
+    final out = <int, (int, int, String)>{};
+    for (final r in db.select(
+        'SELECT id, name, price, lab_test_id FROM billing_services WHERE lab_test_id IS NOT NULL AND active = 1 ORDER BY id;')) {
+      out.putIfAbsent(r['lab_test_id'] as int, () => (r['id'] as int, r['price'] as int, r['name'] as String));
+    }
+    return out;
+  }
+
+  int? feeOf(List<int> tests) {
+    final p = prices();
+    final priced = tests.where(p.containsKey).toList();
+    return priced.isEmpty ? null : priced.fold<int>(0, (a, t) => a + p[t]!.$2);
+  }
+
+  /// Makes the sample's invoice (patient-linked, or an outside patient's),
+  /// one line per priced test. Returns an error message or null.
+  String? invoiceSample(int id, String user) {
+    final r = sampleRow(id)!;
+    if (r['invoice_id'] != null) return 'This sample already has an invoice';
+    if (decodeList(r['order_ids']).isNotEmpty) return 'Ward orders are charged on the stay invoice';
+    final p = prices();
+    final tests = testIds(decodeList(r['tests'])).where(p.containsKey).toList();
+    if (tests.isEmpty) return 'None of these tests has a price in the price list';
+    final pid = r['pid'] as String?;
+    final hospital = pid != null && db.select('SELECT 1 FROM patients WHERE pid = ? AND hidden = 0;', [pid]).isNotEmpty;
+    final number = nextMoneyNumber(db, 'INV');
+    final sex = r['gender'] == 'Female' ? 'F' : 'M';
+    db.execute('''
+      INSERT INTO invoices (number, pid, notes, created_by, is_outside, outside_name, outside_phone, outside_age, outside_sex, outside_note)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    ''', [
+      number, hospital ? pid : 'OUT-$number', 'Lab ${r['sample_id']}', user, hospital ? 0 : 1,
+      hospital ? null : r['patient_name'], hospital ? null : r['phone'], hospital ? null : r['age'], hospital ? null : sex,
+      hospital ? null : 'Lab ${r['sample_id']}',
+    ]);
+    final inv = db.lastInsertRowId;
+    for (final t in tests) {
+      final (serviceId, price, name) = p[t]!;
+      db.execute('INSERT INTO invoice_items (invoice_id, service_id, description, qty, unit_price, line_total) VALUES (?, ?, ?, 1, ?, ?);',
+          [inv, serviceId, name, price, price]);
+    }
+    recalcInvoice(db, inv);
+    final total = db.select('SELECT total FROM invoices WHERE id = ?;', [inv]).first['total'] as int;
+    db.execute('UPDATE lab_reports SET invoice_id = ?, fee = ? WHERE id = ?;', [inv, total, id]);
+    billingAudit(db, inv, 'Created', '$number · ${tests.length} items · total $total (lab ${r['sample_id']})', user);
+    return null;
+  }
+
+  router.get('/prices', (Request request) {
+    final denied = allow(request);
+    if (denied != null) return denied;
+    return Response.ok(jsonEncode({for (final e in prices().entries) '${e.key}': e.value.$2}), headers: _json);
+  });
+
+  router.post('/samples/<id>/invoice', (Request request, String id) {
+    final denied = allow(request);
+    if (denied != null) return denied;
+    final r = sampleRow(id);
+    if (r == null) return notFound('Sample not found', code: 'lis_sample_not_found');
+    final err = inTransaction(db, () {
+      final e = invoiceSample(r['id'] as int, userOf(request)!.username);
+      if (e == null) {
+        final n = sampleRow(r['id'])!;
+        audit(request, 'INVOICED', '${r['sample_id']} → ${n['inv_number']} (${n['inv_total']})', r['id'] as int);
+      }
+      return e;
+    });
+    if (err != null) return badRequest(err, code: 'lis_cannot_invoice');
+    return sampleResponse(r['id'] as int);
+  });
+
   router.post('/samples', (Request request) async {
     final denied = allow(request);
     if (denied != null) return denied;
@@ -423,9 +513,15 @@ Router lisRoutes(AppDatabase appDb) {
         jsonEncode(orderIds),
       ]);
       final id = db.lastInsertRowId;
+      db.execute('UPDATE lab_reports SET fee = ? WHERE id = ?;', [orderIds.isEmpty ? feeOf(tests) : null, id]);
       audit(request, 'SAMPLE_CREATED', '$sampleId for ${p['code']} ${p['name_en']}: ${tests.length} test(s), $priority', id);
       if (orderIds.isNotEmpty) {
         audit(request, 'HIS_ORDER_PULLED', '${orderIds.length} ward order(s) for ${p['pid'] ?? p['code']} → $sampleId', id);
+      } else if (b['invoice'] != false && settings()['autoInvoice'] == true && feeOf(tests) != null) {
+        if (invoiceSample(id, user) == null) {
+          final n = sampleRow(id)!;
+          audit(request, 'INVOICED', '$sampleId → ${n['inv_number']} (${n['inv_total']})', id);
+        }
       }
       return id;
     });
@@ -630,6 +726,7 @@ Router lisRoutes(AppDatabase appDb) {
     if (denied != null) return denied;
     final r = sampleRow(id);
     if (r == null) return notFound('Sample not found', code: 'lis_sample_not_found');
+    if (r['invoice_id'] != null) return badRequest('This sample is invoiced: Billing takes the payment', code: 'lis_invoiced');
     final b = await body(request);
     final fee = b.containsKey('fee') ? (b['fee'] == null ? null : int.tryParse('${b['fee']}')) : r['fee'];
     if (fee != null && (fee < 0 || fee > 100000000)) return badRequest('The amount is not valid', code: 'invalid_input');
@@ -1141,9 +1238,14 @@ Router lisRoutes(AppDatabase appDb) {
           for (final x in (v as List?) ?? const [])
             if ('$x'.trim().isNotEmpty) '$x'.trim()
         ];
-    final next = {'approvers': names(b['approvers']), 'verifiers': names(b['verifiers'])};
+    final cur = settings();
+    final next = {
+      'approvers': b.containsKey('approvers') ? names(b['approvers']) : cur['approvers'] as List<String>,
+      'verifiers': b.containsKey('verifiers') ? names(b['verifiers']) : cur['verifiers'] as List<String>,
+      'autoInvoice': b.containsKey('autoInvoice') ? b['autoInvoice'] != false : cur['autoInvoice'],
+    };
     appDb.putSetting('lis_settings', jsonEncode(next));
-    audit(request, 'SETTINGS_RBAC', 'approvers: ${next['approvers']!.join(', ')}; verifiers: ${next['verifiers']!.join(', ')}');
+    audit(request, 'SETTINGS', 'approvers: ${(next['approvers'] as List).join(', ')}; verifiers: ${(next['verifiers'] as List).join(', ')}; auto invoice: ${next['autoInvoice']}');
     return Response.ok(jsonEncode({...next, 'canRelease': canRelease(u), 'canVerify': canVerify(u)}), headers: _json);
   });
 

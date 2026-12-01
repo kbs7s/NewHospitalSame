@@ -74,8 +74,22 @@ function auditTrail() {
   return host;
 }
 
+function billingSwitch(L) {
+  const admin = L.user.role === 'Admin';
+  const cb = h('input', { type: 'checkbox', disabled: !admin });
+  cb.checked = L.lis.autoInvoice !== false;
+  cb.onchange = async () => {
+    try { L.lis = await api.put('/api/lis/settings', { autoInvoice: cb.checked }); toast(tr('Saved', 'تم الحفظ'), 'success'); } catch (e) { cb.checked = !cb.checked; toast(e.message, 'error'); }
+  };
+  return card(tr('Prices & invoices', 'الأسعار والفواتير'), {
+    sub: tr('Prices come from the Billing price list (set them in the test catalog). Ward orders are charged on the stay invoice, never twice.', 'الأسعار من قائمة أسعار الحسابات (تُحدد في دليل الفحوص). طلبات الردهات تُحسب على فاتورة الرقود ولا تتكرر.'),
+  }, h('label.switch-row', h('span', tr('Make the invoice when the tube label is printed', 'إنشاء الفاتورة عند طباعة ملصق الأنبوب')), h('span.switch', cb, h('span.switch-track'))),
+  admin ? null : h('div.lis-sub', tr('Only Admin changes this.', 'المدير فقط يغيّر هذا.')));
+}
+
 export function page(L) {
   return h('div.lis-stack',
     card(tr('Laboratory identity & A4 report signatories', 'هوية المختبر وتواقيع تقرير A4'), null, a4Settings(L)),
+    billingSwitch(L),
     auditTrail());
 }

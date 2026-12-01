@@ -1114,7 +1114,7 @@ class AppDatabase {
     for (final col in const [
       'lab_patient_id INTEGER', 'barcode TEXT', 'specimen TEXT', 'priority TEXT', 'location TEXT', 'status TEXT',
       'tests TEXT', 'stages TEXT', 'collected_at TEXT', 'received_at TEXT', 'released_at TEXT', 'reject_reason TEXT',
-      'interpretation TEXT', 'fee INTEGER', 'paid INTEGER NOT NULL DEFAULT 0', 'order_ids TEXT',
+      'interpretation TEXT', 'fee INTEGER', 'paid INTEGER NOT NULL DEFAULT 0', 'order_ids TEXT', 'invoice_id INTEGER',
     ]) {
       if (!cols.contains(col.split(' ').first)) db.execute('ALTER TABLE lab_reports ADD COLUMN $col;');
     }

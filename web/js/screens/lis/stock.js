@@ -55,6 +55,9 @@ export function page(L) {
   async function bill(x, patch) {
     try { await api.put(`/api/lis/samples/${x.id}/billing`, patch); load(); } catch (e) { toast(e.message, 'error'); }
   }
+  async function invoice(x) {
+    try { const out = await api.post(`/api/lis/samples/${x.id}/invoice`, {}); toast(tr(`Invoice ${out.invoiceNumber} made`, `أُنشئت الفاتورة ${out.invoiceNumber}`), 'success'); load(); } catch (e) { toast(e.message, 'error'); }
+  }
   async function setFee(x) {
     const n = input(x.fee ?? '', { type: 'number', min: '0', dir: 'ltr' });
     const ok = await dialog({ title: tr(`Amount — ${x.sampleId}`, `المبلغ — ${x.sampleId}`), content: () => h('div', { style: { width: '320px' } }, field(tr('Net amount', 'المبلغ الصافي'), n)),
@@ -87,16 +90,21 @@ export function page(L) {
           };
         }), { empty: tr('No stock items yet', 'لا توجد مواد بعد') })),
       card(tr('Patient billing ledger', 'سجل حسابات المرضى'), {
-        sub: tr('The lab\'s fee per sample, kept apart from approving results; hospital invoices stay in Billing', 'رسوم المختبر لكل عينة، منفصلة عن اعتماد النتائج؛ فواتير المستشفى في قسم الحسابات'),
+        sub: tr('Each sample is priced from the price list and invoiced for the cashier; Billing takes the payment', 'كل عينة تُسعّر من قائمة الأسعار وتُصدر فاتورتها للمحاسب؛ والدفع في قسم الحسابات'),
         actions: h('div.lis-money', h('div', tr('Collected', 'المحصّل'), h('b.green-text', money(collected))), h('div', tr('Outstanding', 'غير المدفوع'), h('b.amber-text', money(owed)))),
       }, h('label.lis-check-inline', tg, h('span', tr('Unpaid only', 'غير المدفوع فقط'))),
-      table([tr('Sample', 'العينة'), tr('Patient & category', 'المريض والفئة'), tr('Net amount', 'المبلغ'), tr('Payment', 'الدفع'), ''],
+      table([tr('Sample', 'العينة'), tr('Patient & category', 'المريض والفئة'), tr('Invoice / amount', 'الفاتورة / المبلغ'), tr('Payment', 'الدفع'), ''],
         samples.filter((x) => !unpaidOnly || !x.paid).slice(0, 150).map((x) => [
           h('div', h('b.lis-mono', { dir: 'ltr' }, x.sampleId), h('div.lis-sub', when(x.createdAt))),
           h('div', h('b', x.patientName), h('div.lis-sub', x.category || '')),
-          h('button.lis-plain', { type: 'button', onclick: () => setFee(x) }, h('b.lis-mono', { dir: 'ltr' }, x.fee != null ? money(x.fee) : tr('Set amount', 'تحديد المبلغ'))),
-          x.paid ? h('span.lis-badge.green', tr('Paid', 'مدفوع')) : h('span.lis-badge.amber', tr('Unpaid', 'غير مدفوع')),
-          h('button.lis-mini.blue', { type: 'button', onclick: () => bill(x, { paid: !x.paid }) }, x.paid ? tr('Mark unpaid', 'غير مدفوع') : tr('Mark paid', 'تم الدفع')),
+          x.invoiceId ? h('div', h('b.lis-mono', { dir: 'ltr' }, x.invoiceNumber), h('div.lis-sub.lis-mono', { dir: 'ltr' }, money(x.invoiceTotal)))
+            : x.orderIds?.length ? h('span.lis-sub', tr('Ward orders: on the stay invoice', 'طلبات الردهة: على فاتورة الرقود'))
+            : h('button.lis-plain', { type: 'button', onclick: () => setFee(x) }, h('b.lis-mono', { dir: 'ltr' }, x.fee != null ? money(x.fee) : tr('Set amount', 'تحديد المبلغ'))),
+          x.invoiceId ? h(`span.lis-badge.${x.invoiceStatus === 'paid' ? 'green' : x.invoiceStatus === 'cancelled' ? 'slate' : 'amber'}`, ({ paid: tr('Paid', 'مدفوع'), partial: tr('Part paid', 'مدفوع جزئياً'), cancelled: tr('Cancelled', 'ملغاة') })[x.invoiceStatus] || tr('Unpaid', 'غير مدفوع'))
+            : x.paid ? h('span.lis-badge.green', tr('Paid', 'مدفوع')) : h('span.lis-badge.amber', tr('Unpaid', 'غير مدفوع')),
+          x.invoiceId ? h('span.lis-sub', tr('Paid at the cashier (Billing)', 'يُدفع عند المحاسب')) : x.orderIds?.length ? ''
+            : h('div.lis-row-acts', h('button.lis-mini.blue.solid', { type: 'button', onclick: () => invoice(x) }, tr('Make invoice', 'إنشاء فاتورة')),
+              h('button.lis-mini', { type: 'button', onclick: () => bill(x, { paid: !x.paid }) }, x.paid ? tr('Mark unpaid', 'غير مدفوع') : tr('Mark paid', 'تم الدفع'))),
         ]), { empty: tr('No samples', 'لا توجد عينات') })));
   }
 

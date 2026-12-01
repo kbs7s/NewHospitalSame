@@ -6,6 +6,7 @@ import { api } from '../../api.js';
 import { h, put, toast, spinner, icon } from '../../ui.js';
 import { byDept, department } from '../../lab_model.js';
 import { printLabLabel } from '../../print/lab_label.js';
+import { money } from '../../state.js';
 import { tr, card, table, field, input, select, detailedAge, when, deptLabel, priorityLabel, statusBadge, sampleTests } from './common.js';
 
 const CATEGORIES = [['Outpatient', 'مراجع خارجي'], ['Inpatient', 'راقد'], ['Emergency', 'طوارئ'], ['Hospital referral', 'إحالة مستشفى'], ['Private', 'خاص']];
@@ -22,6 +23,9 @@ export function page(L) {
   let q = '';
   let testFilter = '';
   const chosen = new Set();
+  let prices = {};
+  api.get('/api/lis/prices').then((p) => { prices = p || {}; drawChecklist(); counter(); }).catch(() => {});
+  const priceOf = (id) => prices[String(id)];
   const formHost = h('div');
   const listHost = h('div');
   const todayHost = h('div');
@@ -100,7 +104,10 @@ export function page(L) {
   const checklist = h('div.lis-checklist');
   const presets = h('div.lis-presets');
   const count = h('span.lis-badge.blue');
-  const counter = () => { count.textContent = tr(`${chosen.size} selected`, `${chosen.size} محدد`); };
+  const counter = () => {
+    const total = [...chosen].reduce((a, id) => a + (priceOf(id) || 0), 0);
+    count.textContent = tr(`${chosen.size} selected`, `${chosen.size} محدد`) + (total ? ` · ${money(total)}` : '');
+  };
   function drawChecklist() {
     const qq = testFilter.trim().toLowerCase();
     const shown = active().filter((t) => !qq || [t.code, t.name, t.group].some((v) => String(v || '').toLowerCase().includes(qq)));
@@ -108,7 +115,8 @@ export function page(L) {
       const cb = h('input', { type: 'checkbox' });
       cb.checked = chosen.has(t.id);
       cb.onchange = () => { if (cb.checked) chosen.add(t.id); else chosen.delete(t.id); counter(); };
-      return h('label.lis-check', cb, h('b.lis-mono', { dir: 'ltr' }, (t.code || '').toUpperCase()), h('span', { dir: 'auto' }, t.name), h('span.lis-tag', t.group || deptLabel(department(t))));
+      return h('label.lis-check.priced', cb, h('b.lis-mono', { dir: 'ltr' }, (t.code || '').toUpperCase()), h('span', { dir: 'auto' }, t.name), h('span.lis-tag', t.group || deptLabel(department(t))),
+        h('span.lis-price', { dir: 'ltr' }, priceOf(t.id) != null ? money(priceOf(t.id)) : '—'));
     }));
     put(presets, [...groups().entries()].map(([g, ts]) => h(`button.lis-chip${ts.every((t) => chosen.has(t.id)) ? '.on' : ''}`, { type: 'button', onclick: () => { const all = ts.every((t) => chosen.has(t.id)); ts.forEach((t) => (all ? chosen.delete(t.id) : chosen.add(t.id))); drawChecklist(); counter(); } }, g)));
   }
@@ -136,7 +144,8 @@ export function page(L) {
     try {
       const smp = await api.post('/api/lis/samples', { labPatientId: p.id, tests: tests.map((t) => t.id), panels: [...new Set(tests.map((t) => (t.group || '').trim()))], priority: f.priority.value, status: 'Accepted', orderIds: L.params.orderIds || [] });
       printLabLabel({ sampleId: smp.sampleId || '', patientName: smp.patientName, pid: p.code, day: smp.day, tests: [...new Set(tests.map((t) => t.group || (t.code || '').toUpperCase()))].slice(0, 3).join(', ') });
-      toast(tr(`${smp.sampleId}: tube label sent to the printer`, `${smp.sampleId}: أُرسل ملصق الأنبوب للطابعة`), 'success');
+      toast(smp.invoiceNumber ? tr(`${smp.sampleId}: label printed · invoice ${smp.invoiceNumber} (${money(smp.invoiceTotal)}) for the cashier`, `${smp.sampleId}: طُبع الملصق · الفاتورة ${smp.invoiceNumber} (${money(smp.invoiceTotal)}) للمحاسب`)
+        : tr(`${smp.sampleId}: tube label sent to the printer`, `${smp.sampleId}: أُرسل ملصق الأنبوب للطابعة`), 'success');
       chosen.clear(); L.params.orderIds = [];
       fill(null); drawChecklist(); counter();
       load(); L.refreshSummary();
@@ -174,13 +183,15 @@ export function page(L) {
 
   function drawToday() {
     put(todayHost, card(tr('Today\'s samples', 'عينات اليوم'), { sub: tr('Reprint a label, or write the results', 'إعادة طباعة الملصق أو كتابة النتائج') },
-      today == null ? spinner() : table([tr('Sample', 'العينة'), tr('Patient', 'المريض'), tr('Tests', 'الفحوص'), tr('Status', 'الحالة'), ''],
+      today == null ? spinner() : table([tr('Sample', 'العينة'), tr('Patient', 'المريض'), tr('Tests', 'الفحوص'), tr('Invoice', 'الفاتورة'), tr('Status', 'الحالة'), ''],
         today.map((x) => ({
           cls: L.lastSample?.id === x.id ? 'lis-row-green' : '',
           cells: [
             h('div', h('b.lis-mono', { dir: 'ltr' }, x.sampleId), h('div.lis-sub', when(x.createdAt))),
             h('b', x.patientName),
             h('span.lis-sub', sampleTests(x, L.tests).map((t) => (t.code || t.name).toUpperCase()).join(', ')),
+            x.invoiceNumber ? h('div', h('b.lis-mono', { dir: 'ltr' }, x.invoiceNumber), h(`div.lis-sub.${x.paid ? 'green-text' : 'amber-text'}`, `${money(x.invoiceTotal)} · ${x.paid ? tr('paid', 'مدفوع') : tr('unpaid', 'غير مدفوع')}`))
+              : x.orderIds?.length ? h('span.lis-sub', tr('On the stay invoice', 'على فاتورة الرقود')) : h('span.lis-sub', x.fee != null ? money(x.fee) : '—'),
             statusBadge(x.status),
             h('div.lis-row-acts',
               h('button.lis-mini', { type: 'button', onclick: () => printLabLabel({ sampleId: x.sampleId || '', patientName: x.patientName, pid: x.patientCode || x.pid || '', day: x.day, tests: [...new Set(sampleTests(x, L.tests).map((t) => t.group || (t.code || '').toUpperCase()))].slice(0, 3).join(', ') }) }, icon('label_outline', 15), tr('Label', 'الملصق')),
