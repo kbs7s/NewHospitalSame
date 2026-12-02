@@ -309,7 +309,7 @@ class Security {
           if (https) 'strict-transport-security': 'max-age=31536000',
         };
         if (!api) {
-          final extra = policy.allowedOrigins.join(' ');
+          final extra = [...policy.allowedOrigins, ...extraConnectHosts()].join(' ');
           h['content-security-policy'] = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
               "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'${extra.isEmpty ? '' : ' $extra'}; "
               "frame-src 'self' blob: data:; object-src 'self' blob:; base-uri 'self'; form-action 'self'; "
@@ -469,6 +469,10 @@ class Security {
     ('POST', RegExp(r'^api/security/users/\d+/2fa/reset$')),
     ('POST', RegExp(r'^api/security/sessions/revoke-all$')),
     ('GET', RegExp(r'^api/security/audit/export$')),
+    // 1.31.0: Firebase key and settings.
+    ('POST', RegExp(r'^api/cloud/credentials$')),
+    ('DELETE', RegExp(r'^api/cloud/credentials$')),
+    ('PUT', RegExp(r'^api/cloud/settings$')),
   ];
 
   static bool needsStepUp(String method, String path) => _stepUpRules.any((r) => r.$1 == method && r.$2.hasMatch(path));
@@ -570,6 +574,9 @@ class Security {
   DateTime? _lastSafety;
   /// Off for in-memory test databases (they have no backup folder of
   /// their own).
+  /// 1.31.0: hosts the pages may also reach (Firebase web push when on).
+  List<String> Function() extraConnectHosts = () => const [];
+
   late bool safetyBackupsEnabled = appDb.path != ':memory:';
 
   /// A safety backup before a delete (at most one every 10 minutes, so a

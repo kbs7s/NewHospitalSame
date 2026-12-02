@@ -24,6 +24,10 @@ How to keep the hospital's data safe, and how to get it back if something goes w
 > 2. Save the file on a USB stick.
 > 3. Keep the stick in a safe, **not** with the backup drive.
 
+## Off-site copies (1.31.0, optional)
+
+With Firebase connected (FIREBASE_SETUP.md), every new encrypted backup is also copied to Firebase Storage within the hour. If the PC **and** the backup drive are lost, download the newest copy from the Firebase console into the new PC's backup folder (procedure B, step 3). The keyring from the safe is still needed.
+
 ## Checks to do
 
 | When | What | Where |

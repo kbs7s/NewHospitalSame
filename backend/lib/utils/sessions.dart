@@ -230,7 +230,7 @@ String? clientIp(Request request) {
 
 /// 1.30.0: every role reaches its own security screens (2FA, devices,
 /// step-up, break-glass); the Admin-only ones check the role themselves.
-bool ownSecurityPath(String path) => path.startsWith('api/security/');
+bool ownSecurityPath(String path) => path.startsWith('api/security/') || path.startsWith('api/push/');
 
 /// 1.30.0: break-glass — a clinical user who gave a written reason may
 /// read patient records for 30 minutes even where their role's screens

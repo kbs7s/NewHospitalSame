@@ -82,6 +82,8 @@ export const SCREENS = {
   // 1.30.0
   'my-security': () => import('./security.js'),
   'security-center': () => import('./security.js'),
+  // 1.31.0
+  'cloud-settings': () => import('./cloud.js'),
   'error-log': () => import('./admin_data.js'),
   'reports': () => import('./admin_data.js'),
   'admin-tools': () => import('./admin.js'),

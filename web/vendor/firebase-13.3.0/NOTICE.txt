@@ -1,0 +1,6 @@
+Firebase JavaScript SDK 13.3.0 (npm package "firebase", files firebase-app-compat.js
+and firebase-messaging-compat.js), copied unchanged so the browser version never
+loads scripts from the internet. npm integrity:
+sha512-hq5LkmCTAhjlma3WVa7k+e/g7afXQ+h/CBcUZ8vp6HO4FySsNHRQ4lnn4CcUbQd+pFaQyZof77I64e4pqc3yPw==
+Copyright Google LLC. Licensed under the Apache License, Version 2.0:
+https://www.apache.org/licenses/LICENSE-2.0

@@ -25,6 +25,20 @@ The browser version has a new look: a split-screen sign-in, a new shell and side
 - **Tested on the real server:** admin, nurse and reception, in Arabic and English, through every department and page (45 for admin), with no errors.
 - **Preview without the hospital server:** `npm install && npm start` runs `server.js`, a **demo** server with made-up data, on port 3000, as AI Studio does. It is only for previewing the design. It is not part of the server package, and it must never be used in place of `hospital_server.exe`.
 
+## Version 1.31.0: Firebase add-on — off-site backup copies and phone alerts
+
+The server and all patient data stay in the hospital and work without internet. Setup: [FIREBASE_SETUP.md](FIREBASE_SETUP.md).
+
+- **Off-site copies (Admin tools → Firebase):**
+  - Every new encrypted backup is copied to Firebase Storage. Google gets only ciphertext; the key stays with you.
+  - Copies are never overwritten and are checked by MD5. Failed copies are retried every hour and Admin is told.
+  - The service account should only be allowed to add files, so ransomware on the PC cannot delete the cloud copies.
+- **Phone/browser alerts (Firebase Cloud Messaging):**
+  - A general title per kind ("New lab result") and "Open PatientFlow", **never** a patient's name or details.
+  - Turned on per device in My security; needs HTTPS in the browser.
+- **Crash reports:** the browser version and the server keep reporting to Admin → Error log. Crashlytics goes in the phone app (guide in FIREBASE_SETUP.md).
+- **The Firebase SDK is served by the server itself** (`web/vendor/firebase-13.3.0`, checksum-verified), so the pages never load scripts from the internet.
+
 ## Version 1.30.0: security hardening and disaster recovery
 
 The "Enterprise Security Hardening & Disaster Recovery" request (called 3.3.4 there).

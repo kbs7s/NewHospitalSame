@@ -58,6 +58,16 @@ Status:
 | Security Center | **TESTED AND VERIFIED** | Admin → Admin tools → Security Center. Every status is computed from the running server (Protected / Warning / Vulnerable / Not configured / Not tested / Not applicable), plus actions, policy, devices, 2FA reset and the security log. |
 | Password policy | **TESTED AND VERIFIED** | Minimum length 8 by default (was 4; Admin-made accounts had none). Existing passwords keep working. |
 
+## 1.31.0 addition: Firebase (off-site copies, alerts)
+
+| Part | Status | Notes |
+|---|---|---|
+| Off-site encrypted backup copies | **TESTED AND VERIFIED** (against a local fake Google; the real project is to be connected by the hospital) | Only `.db.enc` are uploaded; resumable upload, `ifGenerationMatch=0` (never overwrite), MD5 compared; hourly retry; Admin told on failure; Security Center item. Service-account key sealed with the keyring, never in DB/backups/browser; least-privilege "Storage Object Creator". |
+| Push alerts (FCM HTTP v1) | **TESTED AND VERIFIED** (fake Google) | No patient data in any message (tested with a name, number and test in the notification); dead tokens dropped; per-device opt-in; off by default; tokens unregistered at sign-out. Web push needs HTTPS. |
+| Crashlytics | **NOT APPLICABLE here** | Phone app only (its code is not in this repository); guide in FIREBASE_SETUP.md. Browser/server crashes go to the in-hospital Error log. |
+
+Risk 2 in the list below ("losing the PC") is reduced once off-site copies are on.
+
 ## Remaining risks and limits (stated plainly)
 
 1. **No HTTPS by default.** On plain HTTP, anyone on the hospital network can read traffic, including tokens. Install a certificate (`--cert`, REMOTE_ACCESS.md). The Security Center shows a Warning until then.

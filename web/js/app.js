@@ -513,6 +513,8 @@ function bell() {
 
 export async function signOut() {
   stopNotifications();
+  // 1.31.0: this device's alerts belong to the person signing out.
+  try { const { disablePush } = await import('./push.js'); await disablePush(); } catch { /* ignore */ }
   resetPatients();
   await api.logout();
   state.user = null;

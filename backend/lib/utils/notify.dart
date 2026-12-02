@@ -86,8 +86,13 @@ void setNotifyEnabled(Database db, String type, bool on) => db.execute(
 /// Sends [type] to [usernames] (except [actor]). [ref] makes it once per
 /// user (a second send with the same ref is ignored). Never throws: a
 /// notification must not break the work that caused it.
+/// 1.31.0: called with the users who got a new notification (push to
+/// their phones/browsers; see cloud/cloud_service.dart). Set by app.dart.
+void Function(String type, List<String> usernames)? onNotified;
+
 void notifyUsers(Database db, String type, Iterable<String> usernames,
     {String? actor, String? pid, String? ref, Map<String, Object?> params = const {}}) {
+  final fresh = <String>[];
   try {
     if (!notifyEnabled(db, type)) return;
     final p = {...params};
@@ -100,8 +105,14 @@ void notifyUsers(Database db, String type, Iterable<String> usernames,
       db.execute(
           'INSERT OR IGNORE INTO notifications (username, type, pid, ref, params, actor) VALUES (?, ?, ?, ?, ?, ?);',
           [u, type, pid, ref, jsonEncode(p), actor]);
+      if (db.updatedRows > 0) fresh.add(u);
     }
   } catch (_) {}
+  if (fresh.isNotEmpty) {
+    try {
+      onNotified?.call(type, fresh);
+    } catch (_) {}
+  }
 }
 
 /// Every account with one of [roles].

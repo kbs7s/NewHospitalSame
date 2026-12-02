@@ -56,7 +56,7 @@ function mine(el, ctx) {
     put(host, spinner());
     let me;
     try { me = await api.get('/api/security/me'); } catch (e) { put(host, h('div.empty', e.message)); return; }
-    put(host, twoFactorBox(me), devicesBox(me), me.breakGlassAllowed ? breakGlassBox(me) : null);
+    put(host, twoFactorBox(me), await alertsBox(), devicesBox(me), me.breakGlassAllowed ? breakGlassBox(me) : null);
   }
 
   function twoFactorBox(me) {
@@ -124,6 +124,24 @@ function mine(el, ctx) {
         button(tr('I saved them', 'حفظتها'), { onClick: () => close(true) }),
       ],
     });
+  }
+
+  // 1.31.0: phone/browser alerts through Firebase (no patient details).
+  async function alertsBox() {
+    let cfg = { enabled: false };
+    try { cfg = await api.get('/api/push/config'); } catch { /* older server */ }
+    if (!cfg.enabled) return null;
+    const push = await import('../push.js');
+    const block = push.pushBlocker();
+    const on = push.pushOnHere();
+    return box(tr('Alerts on this device', 'التنبيهات على هذا الجهاز'),
+      tr('Get an alert even when PatientFlow is closed ("New lab result", "Patient arrived"). Alerts never show a patient\'s name or details.',
+        'استلم تنبيهاً حتى لو كان PatientFlow مغلقاً («نتيجة مختبر جديدة»، «وصول مريض»). لا تظهر في التنبيه أسماء المرضى أو تفاصيلهم.'),
+      block ? h('div', { style: { color: 'var(--surgery)', fontSize: '13.5px' } }, block)
+        : on ? row(badge(tr('On', 'مفعّل'), 'success'), button(tr('Turn off', 'إيقاف'), { kind: 'text', onClick: async () => { await push.disablePush(); load(); } }))
+          : button(tr('Turn on alerts', 'تفعيل التنبيهات'), { icon: 'notifications_active_outlined', onClick: async () => {
+            try { await push.enablePush(); toast(tr('Alerts are on for this device', 'تم تفعيل التنبيهات لهذا الجهاز'), 'success'); load(); } catch (e) { toast(e.message, 'error'); }
+          } }));
   }
 
   function devicesBox(me) {

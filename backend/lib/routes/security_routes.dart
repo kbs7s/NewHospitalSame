@@ -13,6 +13,7 @@ import '../utils/notify.dart';
 import '../utils/passwords.dart';
 import '../utils/sessions.dart';
 import '../version.dart';
+import '../app.dart' show cloudOf;
 
 const _json = {'content-type': 'application/json'};
 
@@ -152,7 +153,7 @@ Router securityRoutes(Security sec) {
     // Saved now (sealed with the server key) but off until a code proves
     // the phone has it.
     db.execute('UPDATE users SET totp_secret = ?, totp_enabled = 0, totp_last_step = NULL WHERE id = ?;', [sec.seal(secret), u.id]);
-    final issuer = (appDb.setting('hospital_name') ?? 'PatientFlow').trim();
+    final issuer = (appDb.setting('hospital_name_en') ?? 'PatientFlow').trim();
     sec.audit(r, '2FA_SETUP_STARTED');
     return ok({'secret': secret, 'uri': Totp.uri(secret, u.username, issuer.isEmpty ? 'PatientFlow' : issuer)});
   });
@@ -401,6 +402,46 @@ const _breakGlassRoles = {
 };
 const breakGlassLength = Duration(minutes: 30);
 
+/// 1.31.0: the Firebase add-on in the Security Center.
+List<Map<String, Object?>> cloudItems(Security sec) {
+  final cloud = cloudOf[sec.appDb];
+  if (cloud == null) return const [];
+  final o = cloud.offsiteStatus;
+  final last = o['lastUpload'] as Map?;
+  final err = o['lastError'] as Map?;
+  final lastAt = DateTime.tryParse('${last?['at'] ?? ''}');
+  final String status;
+  final String detail;
+  if (o['configured'] != true || o['enabled'] != true) {
+    status = 'not_configured';
+    detail = 'No copy outside the hospital: a fire, theft or ransomware on the server PC can take the backups too. Set up Firebase (Admin tools → Firebase).';
+  } else if (err != null) {
+    status = 'vulnerable';
+    detail = 'The last off-site copy FAILED: ${err['error']}';
+  } else if (lastAt == null) {
+    status = 'not_tested';
+    detail = 'Turned on; no copy sent yet. Press "Copy now" in Firebase settings.';
+  } else if (DateTime.now().toUtc().difference(lastAt) > const Duration(hours: 50)) {
+    status = 'warning';
+    detail = 'The newest off-site copy is from ${last!['at']} (older than 2 days).';
+  } else {
+    status = 'protected';
+    detail = 'Encrypted copies in Firebase Storage: ${o['copies']}. Newest: ${last!['uploaded']} at ${last['at']}. Waiting: ${o['pending']}.';
+  }
+  final pushOn = cloud.settings['pushEnabled'] == true && cloud.account != null;
+  final devices = sec.appDb.db.select('SELECT COUNT(*) AS n FROM push_devices;').first['n'];
+  return [
+    {'id': 'offsite_backup', 'status': status, 'detail': detail},
+    {
+      'id': 'push',
+      'status': pushOn ? 'protected' : 'not_configured',
+      'detail': pushOn
+          ? 'Phone/browser alerts on; $devices device(s). Alerts carry only the kind ("New lab result"), never a patient\'s name or details.'
+          : 'Phone/browser alerts are off.',
+    },
+  ];
+}
+
 /// Every protection with its real state, read from the running server.
 /// Status: `protected`, `warning`, `vulnerable`, `not_configured`, `not_tested`.
 Map<String, Object?> securityStatus(Security sec, Request r) {
@@ -490,6 +531,7 @@ Map<String, Object?> securityStatus(Security sec, Request r) {
       item('lockdown', ld == null ? 'protected' : 'warning',
           ld == null ? 'Ready. Not active.' : 'ACTIVE since ${ld['at']} by ${ld['by']}: ${ld['reason']}'),
       item('break_glass', 'protected', 'Emergency access to patient records with a written reason, 30 minutes, every record opened is logged; Admin is told. Active now: $bg.'),
+      ...cloudItems(sec),
       item('ai', 'not_applicable', 'The program uses no AI service: no AI cost abuse or prompt injection is possible.'),
       item('dependencies', 'warning', 'Checked for 1.30.0: all current except the SQLite package (2.9.4; 3.x needs compatibility testing). Dependabot watches for updates.'),
     ],

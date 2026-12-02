@@ -50,6 +50,9 @@ import 'utils/web_app.dart';
 import 'security/security.dart';
 import 'security/audit_chain.dart';
 import 'routes/security_routes.dart';
+import 'routes/cloud_routes.dart';
+import 'cloud/cloud_service.dart';
+import 'utils/notify.dart' show onNotified;
 
 /// Builds the full HTTP handler. Kept separate from bin/server.dart so
 /// tests can exercise the real API without opening a network port.
@@ -60,15 +63,23 @@ DateTime? serverStartedAt;
 /// own timers and for tests.
 final securityOf = Expando<Security>('security');
 
+/// The Firebase add-on of each open database (1.31.0).
+final cloudOf = Expando<CloudService>('cloud');
+
 Handler buildHandler(AppDatabase appDb, SessionStore sessions, {bool logging = true, WebApp? web}) {
   serverStartedAt ??= DateTime.now();
   ErrorLog.attach(appDb.db);
   final security = securityOf[appDb] ??= Security(appDb, sessions);
+  // 1.31.0: Firebase add-on (off-site backup copies, push notifications).
+  final cloud = cloudOf[appDb] ??= CloudService(appDb, security);
+  onNotified = cloud.onNotified;
+  security.extraConnectHosts = () => cloud.cspHosts;
   appDb.backupKeyring = security.keyring;
   appDb.encryptBackups = () => security.policy.boolOf('backupEncryption');
   appDb.afterRestore = () {
     SecurityAudit.ensureTable(appDb.db);
     security.reinit();
+    cloud.reinit();
   };
   // authRoutes defines '/login', '/logout' and '/me' itself, so it is
   // mounted at '/api' (giving /api/login, /api/logout, /api/me).
@@ -79,6 +90,7 @@ Handler buildHandler(AppDatabase appDb, SessionStore sessions, {bool logging = t
     ..get('/api/health', (Request request) => health(appDb))
     ..mount('/api', authRoutes(security).call)
     ..mount('/api/security', securityRoutes(security).call)
+    ..mount('/api', cloudRoutes(cloud).call)
     ..mount('/api/patients', patientRoutes(appDb).call)
     ..mount('/api/doctors', doctorRoutes(appDb.db).call)
     ..mount('/api/rooms', roomRoutes(appDb.db).call)

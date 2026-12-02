@@ -4,6 +4,8 @@ export const ICONS = {
   // from the bundled materialicons-regular.otf).
   // 1.30.0: security pages.
   security_outlined: 0xf34c,
+  cloud_upload_outlined: 0xef64,
+  cloud_outlined: 0xef62,
   emergency_outlined: 0xf05f4,
   key_outlined: 0xf0624,
   lock_outlined: 0xf197,

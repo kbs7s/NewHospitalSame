@@ -100,8 +100,11 @@ Future<void> _run(List<String> arguments) async {
         : 'Browser version: no index.html in $webDir; only the apps can connect.');
   }
 
+  final handler = buildHandler(appDb, sessions, web: web);
+  // 1.31.0: hourly retry of off-site copies that could not be sent.
+  cloudOf[appDb]?.startTimers();
   final server = await shelf_io.serve(
-      buildHandler(appDb, sessions, web: web), args['host'] as String, port,
+      handler, args['host'] as String, port,
       securityContext: security);
 
   // Print the LAN addresses so you know what to type into the Flutter
@@ -139,6 +142,8 @@ Future<void> _run(List<String> arguments) async {
           final path = await appDb.createBackup();
           ServerLog.info('[backup] saved and verified $path');
           SecurityAudit.record(appDb.db, 'BACKUP_AUTO', target: path.split(RegExp(r'[\\/]')).last);
+          // 1.31.0: then the encrypted copy goes off-site (if turned on).
+          unawaited(cloudOf[appDb]?.syncNow());
         }
       } catch (e, st) {
         ServerLog.error('[backup] FAILED', e, st);

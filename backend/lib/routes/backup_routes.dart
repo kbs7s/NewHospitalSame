@@ -6,6 +6,8 @@ import '../models/user.dart';
 import '../utils/sessions.dart';
 import '../utils/notify.dart';
 import '../security/audit_chain.dart';
+import 'dart:async';
+import '../app.dart' show cloudOf;
 
 const _json = {'content-type': 'application/json'};
 
@@ -51,6 +53,9 @@ Router backupRoutes(AppDatabase appDb, SessionStore sessions) {
     if (denied != null) return denied;
     try {
       final path = await appDb.createBackup();
+      // 1.31.0: copy it off-site in the background (if turned on).
+      final cloud = cloudOf[appDb];
+      if (cloud != null) unawaited(cloud.syncNow(actor: (request.context['user'] as AppUser).username));
       SecurityAudit.record(appDb.db, 'BACKUP_CREATED', actor: (request.context['user'] as AppUser).username,
           ip: clientIp(request), target: path.split(RegExp(r'[\\/]')).last);
       return Response.ok(jsonEncode({'ok': true, 'path': path}), headers: _json);
