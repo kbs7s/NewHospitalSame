@@ -12,7 +12,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
-  - package-ecosystem: "npm"
+  # The root package.json (demo server) is managed by Bun (bun.lock).
+  - package-ecosystem: "bun"
     directory: "/"
     schedule:
       interval: "monthly"
