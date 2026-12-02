@@ -22,7 +22,8 @@ Do this with the hospital's own Google account, not a personal one.
    - Google Analytics is not needed; turn it off.
 2. **Storage bucket** (for the off-site copies)
    - Build → **Storage** → **Get started**.
-   - Choose a location close to you (e.g. `europe-west3`).
+   - Storage needs the **Blaze** (pay-as-you-go) plan: add a card in billing. There is no start fee or monthly fee.
+   - Choose location **`us-central1`** (or `us-east1` / `us-west1`). Only these get the free 5 GB, and the copies are encrypted, so the location reveals nothing.
    - The bucket's name is shown at the top, e.g. `alnoor-hospital.firebasestorage.app`.
    - In the Storage **Rules** tab, keep everything closed:
      ```
@@ -31,7 +32,7 @@ Do this with the hospital's own Google account, not a personal one.
      ```
      The server writes with its own service account, which these rules do not affect. Phones and browsers can never read the files.
 3. **Delete old copies automatically**
-   - Open <https://console.cloud.google.com/storage> → your bucket → **Lifecycle** → **Add a rule**: *Delete object*, *Age* = **90 days** (or as your policy says).
+   - Open <https://console.cloud.google.com/storage> → your bucket → **Lifecycle** → **Add a rule**: *Delete object*, *Age* = **30–60 days**. That keeps the copies under the free 5 GB.
    - Optional (strong protection against ransomware): **Protection** → *Soft delete* or a *Retention policy* of 30 days, so no copy can be deleted before then.
 4. **Service account for the server** (least privilege)
    1. In Google Cloud console → **IAM & Admin → Service accounts** → **Create**, name it `patientflow-server`. **Give no project role.**
@@ -104,4 +105,4 @@ The browser version and the server already report crashes to **Admin → Error l
 - **Security Center:**
   - *Off-site backup copies* turns **red** if a copy fails (Admin is also notified once a day) and **amber** if the newest copy is over 2 days old.
   - *Alerts* shows the number of devices.
-- **Cost:** a few backups a day of tens of MB is far inside the Firebase Blaze free allowance for Storage (the first 5 GB stored are free in most locations). Push messages are free. Set a **budget alert** in Google Cloud billing anyway.
+- **Cost:** with a US location and a 30–60 day lifecycle rule, the copies (about 1–2 GB) stay inside the free 5 GB, so you pay **$0**. Uploading is free and push messages are free. In Google Cloud **Billing → Budgets & alerts**, set a **$1 budget** with e-mail alerts. A budget only warns you; it does not stop anything.
