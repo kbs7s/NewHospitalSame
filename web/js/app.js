@@ -28,9 +28,28 @@ async function probeHealth() {
 
 let securityPageOpen = false;
 
+// 1.33.0: on a plain-HTTP address, a small bar points to the secure one
+// (the hospital certificate is trusted once per device: /secure.html).
+async function secureHint() {
+  if (location.protocol !== 'http:' || ['localhost', '127.0.0.1'].includes(location.hostname)) return;
+  try { if (Number(store.get('https_hint_until') || 0) > Date.now()) return; } catch { /* storage blocked */ }
+  let t;
+  try { t = await (await fetch('/api/tls', { cache: 'no-store' })).json(); } catch { return; }
+  if (!t || !t.https) return;
+  const close = () => { bar.remove(); try { store.set('https_hint_until', String(Date.now() + 7 * 864e5)); } catch { /* ignore */ } };
+  const bar = h('div', { role: 'status', style: { position: 'fixed', insetInline: '12px', bottom: '12px', zIndex: 9999, display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap',
+    background: '#fff7ed', color: '#7c2d12', border: '1px solid #fdba74', borderRadius: '12px', padding: '10px 14px', boxShadow: '0 6px 20px rgba(0,0,0,.12)', fontSize: '13.5px', maxWidth: '760px', marginInline: 'auto' } },
+    icon('lock_open_rounded', 20, '#c2410c'),
+    h('span', { style: { flex: 1, minWidth: '200px' } }, isArabic() ? 'هذا الاتصال غير مشفّر (http). استخدم العنوان الآمن لحماية كلمات المرور وبيانات المرضى.' : 'This connection is not encrypted (http). Use the secure address to protect passwords and patient data.'),
+    h('a', { href: '/secure.html', style: { fontWeight: 700, color: '#c2410c' } }, isArabic() ? 'كيف؟' : 'How?'),
+    h('button.icon-btn', { type: 'button', title: isArabic() ? 'لاحقاً' : 'Later', onclick: close }, icon('close_rounded', 18)));
+  document.body.append(bar);
+}
+
 async function boot() {
   initLanguage();
   applyTheme();
+  secureHint();
   setSignedOutHandler(() => {
     if (state.user) {
       state.user = null;
@@ -486,6 +505,7 @@ function accountMenu(anchor) {
     item('tune_rounded', s.settings, () => openScreen('settings')),
     item('lock_reset_rounded', s.changePassword, () => openScreen('change-password')),
     item('shield_outlined', isArabic() ? 'أمان حسابي (التحقق بخطوتين والأجهزة)' : 'My security (2-step sign-in, devices)', () => openScreen('my-security')),
+    item('menu_book_outlined', isArabic() ? 'دليل الموظف (الأمان)' : 'Staff guide (security)', () => window.open('/guide.html', '_blank', 'noopener')),
     ['Admin', 'Billing'].includes(user.role) ? item('point_of_sale_outlined', s.myShift, () => openScreen('my-shift')) : null,
     user.role === 'Admin' ? item('admin_panel_settings_outlined', s.adminTools, () => openScreen('admin-tools')) : null,
     item('logout_rounded', s.signOut, signOut));

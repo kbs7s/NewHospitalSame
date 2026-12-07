@@ -5,6 +5,9 @@ export const ICONS = {
   // 1.30.0: security pages.
   security_outlined: 0xf34c,
   cloud_upload_outlined: 0xef64,
+  lock_open_rounded: 0xf887,
+  menu_book_outlined: 0xf1c2,
+  query_stats_outlined: 0xf2dc,
   cloud_outlined: 0xef62,
   emergency_outlined: 0xf05f4,
   key_outlined: 0xf0624,

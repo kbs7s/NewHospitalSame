@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الاتصال الآمن — PatientFlow</title>
+<style>
+  :root { --brand: #0f766e; --text: #0f172a; --muted: #475569; --bg: #f8fafc; --card: #fff; --line: #e2e8f0; --warn: #b45309; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", Tahoma, Arial, sans-serif; background: var(--bg); color: var(--text); line-height: 1.7; }
+  main { max-width: 780px; margin: 0 auto; padding: 24px 16px 60px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 0 0 8px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; margin: 14px 0; }
+  .muted { color: var(--muted); font-size: 14px; }
+  .btn { display: inline-block; background: var(--brand); color: #fff; text-decoration: none; padding: 10px 18px; border-radius: 10px; font-weight: 700; margin: 6px 0 6px 8px; }
+  .btn.alt { background: #fff; color: var(--brand); border: 1.5px solid var(--brand); }
+  ol { margin: 6px 0; padding-inline-start: 22px; }
+  code, .fp { direction: ltr; unicode-bidi: embed; font-family: Consolas, monospace; font-size: 13px; background: #f1f5f9; padding: 2px 6px; border-radius: 6px; word-break: break-all; }
+  .ok { color: var(--brand); font-weight: 700; }
+  .warn { color: var(--warn); font-weight: 700; }
+  .en { direction: ltr; text-align: left; border-top: 1px dashed var(--line); margin-top: 10px; padding-top: 8px; }
+  #status { font-size: 15px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>الاتصال الآمن (HTTPS)</h1>
+  <div class="muted">PatientFlow — Secure connection</div>
+
+  <div class="card" id="status">جارٍ الفحص… / Checking…</div>
+
+  <div class="card">
+    <h2>لماذا؟</h2>
+    <div>على الاتصال العادي (http) يستطيع أي جهاز على شبكة المستشفى قراءة ما يُرسل، ومنه كلمات المرور وبيانات المرضى. الاتصال الآمن (https) يشفّر كل شيء. يكفي أن «يثق» كل جهاز بشهادة المستشفى <b>مرة واحدة</b>.</div>
+    <div class="en">On plain http, any device on the hospital network can read what is sent, passwords and patient data included. https encrypts everything. Each device trusts the hospital certificate <b>once</b>.</div>
+  </div>
+
+  <div class="card">
+    <h2>1. نزّل شهادة المستشفى / Download the hospital certificate</h2>
+    <a class="btn" href="/api/tls/ca.crt" download>تنزيل الشهادة / Download certificate</a>
+    <div class="muted">تأكد أن البصمة تطابق ما يظهر في شاشة الخادم أو مركز الأمان / Check the fingerprint matches the server screen:</div>
+    <div class="fp" id="fp">—</div>
+  </div>
+
+  <div class="card">
+    <h2>2. ثبّتها على هذا الجهاز / Install it on this device</h2>
+    <b>Windows (Chrome / Edge):</b>
+    <ol>
+      <li>افتح الملف المنزّل ← <b>Install Certificate</b> ← اختر <b>Local Machine</b> (يحتاج صلاحية مدير).</li>
+      <li>اختر <b>Place all certificates in the following store</b> ← <b>Browse</b> ← <b>Trusted Root Certification Authorities</b> ← OK ← Finish.</li>
+      <li>أغلق المتصفح وافتحه من جديد.</li>
+    </ol>
+    <b>Android:</b>
+    <ol>
+      <li>الإعدادات ← الأمان والخصوصية ← إعدادات أخرى ← <b>تثبيت من الذاكرة</b> ← <b>شهادة CA</b> ← اختر الملف.</li>
+      <li>(الأسماء تختلف قليلاً بين الهواتف: ابحث في الإعدادات عن «شهادة» أو «CA certificate».)</li>
+    </ol>
+    <b>iPhone / iPad:</b>
+    <ol>
+      <li>افتح هذه الصفحة في <b>Safari</b> ونزّل الشهادة ← «السماح» ← الإعدادات ← <b>تم تنزيل ملف التعريف</b> ← تثبيت.</li>
+      <li>ثم: الإعدادات ← عام ← حول ← <b>إعدادات الثقة بالشهادة</b> ← فعّل الثقة الكاملة لشهادة PatientFlow.</li>
+    </ol>
+    <div class="en muted">Windows: open the file → Install Certificate → Local Machine → Trusted Root Certification Authorities → restart the browser. Android: Settings → Security → Install from storage → CA certificate. iPhone: download in Safari → Settings → Profile Downloaded → Install, then General → About → Certificate Trust Settings → turn on full trust.</div>
+  </div>
+
+  <div class="card">
+    <h2>3. افتح العنوان الآمن / Open the secure address</h2>
+    <a class="btn" id="go" href="#">فتح الاتصال الآمن / Open secure address</a>
+    <div class="muted">ثم أضفه للمفضلة واستخدمه دائماً، وسجّل الدخول مرة أخرى. / Bookmark it, use it from now on, and sign in again.</div>
+    <div class="muted">هذه الشهادة لا تصلح إلا لهذا الخادم، ولا يمكن استخدامها لانتحال أي موقع عام. / This certificate is limited to this server; it cannot be used to impersonate public websites.</div>
+  </div>
+</main>
+<script src="js/secure_page.js"></script>
+</body>
+</html>

@@ -108,6 +108,7 @@ function hub(el, ctx) {
       T('forum_outlined', s.whatsappLog, s.whatsappLogHint, go('wa-log')),
     ]],
     [s.adminGroupData, [
+      T('query_stats_outlined', isArabic() ? 'لوحة الإدارة' : 'Management dashboard', isArabic() ? 'الدخول والخروج والإيرادات والتحصيل والمختبر والأشعة والعمليات شهرياً' : 'Admissions, revenue, collections, lab, imaging and operations by month', go('management')),
       T('insights_outlined', s.reports, s.reportsHint, go('reports')),
       T('security_outlined', isArabic() ? 'مركز الأمان' : 'Security Center', isArabic() ? 'حالة كل حماية، الإغلاق الطارئ، المفاتيح، اختبار الاسترجاع، سجل الأمان' : 'Every protection\'s state, lockdown, keys, restore test, security log', go('security-center')),
       T('cloud_outlined', 'Firebase', isArabic() ? 'نسخ احتياطية مشفرة خارج المستشفى، وتنبيهات الهاتف دون بيانات المرضى' : 'Encrypted backup copies off-site, and phone alerts without patient data', go('cloud-settings')),

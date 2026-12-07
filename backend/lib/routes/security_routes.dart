@@ -13,6 +13,7 @@ import '../utils/notify.dart';
 import '../utils/passwords.dart';
 import '../utils/sessions.dart';
 import '../version.dart';
+import '../utils/local_ca.dart' show tlsInfo;
 import '../app.dart' show cloudOf;
 
 const _json = {'content-type': 'application/json'};
@@ -478,7 +479,11 @@ Map<String, Object?> securityStatus(Security sec, Request r) {
     'counts': {'failedSignIns24h': failed24, 'breakGlassActive': bg, 'auditRows': n('SELECT COUNT(*) FROM security_audit;')},
     'items': [
       item('transport', https ? 'protected' : 'warning',
-          https ? 'HTTPS is on; browsers are told to keep using it (HSTS).' : 'Plain HTTP: anyone on the same network can read the traffic. Start the server with --cert (see REMOTE_ACCESS.md).'),
+          https
+              ? 'This device uses HTTPS; browsers are told to keep using it (HSTS).'
+              : tlsInfo != null
+                  ? 'HTTPS is ready on port ${tlsInfo!.httpsPort} with the hospital certificate, but THIS device still uses plain HTTP. On each device, trust the hospital certificate once (page /secure.html), then use https://…:${tlsInfo!.httpsPort}.'
+                  : 'Plain HTTP: anyone on the same network can read the traffic. HTTPS is off (start the server without --https-port 0, or with --cert).'),
       item('sessions', sec.sessions.plainTokenCount == 0 ? 'protected' : 'vulnerable',
           'Tokens stored only as SHA-256; ${p.intOf('sessionIdleHours')} h idle and ${p.intOf('sessionAbsoluteHours')} h absolute limit; each device listed and can be signed out.',
           {'plainTokens': sec.sessions.plainTokenCount, 'active': n("SELECT COUNT(*) FROM sessions;")}),

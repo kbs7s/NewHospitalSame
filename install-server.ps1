@@ -38,6 +38,9 @@ param(
   [string]$InstallDir = 'C:\PatientFlowServer',
   [string]$DataDir,
   [int]$Port = 8080,
+  # 1.33.0: automatic HTTPS with the hospital's own certificate (0 = off).
+  # Not used together with -CertFile.
+  [int]$HttpsPort = 8443,
   [string]$BackupDir,
   [int]$BackupHours = 24,
   [int]$BackupKeep = 30,
@@ -139,6 +142,8 @@ function Main {
                   '--backup-hours', $BackupHours, '--backup-keep', $BackupKeep)
   if ($BackupDir) { $serverArgs += @('--backup-dir', (Quote-Arg $BackupDir)) }
   if ($LogDir) { $serverArgs += @('--log-dir', (Quote-Arg $LogDir)) }
+  if ($CertFile -or $HttpsPort -le 0) { $HttpsPort = 0 }
+  $serverArgs += @('--https-port', $HttpsPort)
   if ($CertFile) {
     $serverArgs += @('--cert', (Quote-Arg $CertFile))
     if ($KeyFile) { $serverArgs += @('--key', (Quote-Arg $KeyFile)) }
@@ -196,9 +201,10 @@ function Main {
       -Settings $settings -Description 'Hospital Patient Flow server and browser version (LAN).' -Force | Out-Null
   }
 
-  Step "Allow inbound TCP $Port on Private/Domain networks (firewall rule '$RuleName')" {
+  $ports = @($Port) + @(if ($HttpsPort -gt 0) { $HttpsPort })
+  Step "Allow inbound TCP $($ports -join ', ') on Private/Domain networks (firewall rule '$RuleName')" {
     Get-NetFirewallRule -DisplayName 'Patient Flow Server (TCP *' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
-    New-NetFirewallRule -DisplayName $RuleName -Direction Inbound -Protocol TCP -LocalPort $Port `
+    New-NetFirewallRule -DisplayName $RuleName -Direction Inbound -Protocol TCP -LocalPort $ports `
       -Action Allow -Profile Private, Domain -Program $exeTarget | Out-Null
   }
 
@@ -213,6 +219,19 @@ function Main {
     Write-Host "Open one of these addresses in Chrome or Edge on any PC of the hospital network:"
     Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } |
       ForEach-Object { Write-Host "   ${scheme}://$($_.IPAddress):$Port" }
+    if ($HttpsPort -gt 0) {
+      # The server makes the hospital certificate on its first start; this
+      # PC trusts it now (the other devices once each: /secure.html).
+      $ca = Join-Path $DataDir 'keys\tls\ca.crt'
+      for ($i = 0; $i -lt 30 -and -not (Test-Path $ca); $i++) { Start-Sleep -Seconds 1 }
+      if (Test-Path $ca) {
+        Import-Certificate -FilePath $ca -CertStoreLocation 'Cert:\LocalMachine\Root' | Out-Null
+        Write-Host "This PC now trusts the hospital certificate ($ca)." -ForegroundColor Green
+        Write-Host "Secure addresses (each other device trusts the certificate once: open http://<address>:$Port/secure.html):"
+        Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } |
+          ForEach-Object { Write-Host "   https://$($_.IPAddress):$HttpsPort" }
+      } else { Write-Warning "The hospital certificate was not made yet ($ca). Check $DataDir\logs\server.log." }
+    }
     $logs = if ($LogDir) { $LogDir } else { Join-Path $DataDir 'logs' }
     Write-Host "Server logs: $logs\server.log   Health check: ${scheme}://<address>:$Port/api/health"
     Write-Host "`nIMPORTANT: Windows must treat the hospital network as 'Private' (Settings > Network)."

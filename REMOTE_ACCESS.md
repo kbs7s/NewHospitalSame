@@ -14,7 +14,23 @@ Traffic between devices is encrypted by the VPN itself, even with `http://`.
 ## Alternative: WireGuard
 If the hospital router supports WireGuard (many MikroTik, OpenWrt, pfSense and UniFi devices do), IT can create a VPN profile for each device. This opens only the VPN's own UDP port, never port 8080. Open the server's normal LAN address in the browser while connected.
 
-## Optional: HTTPS on the hospital network
+## HTTPS on the hospital network — automatic since 1.33.0
+
+The server now makes its own **hospital certificate** and serves **https on port 8443** next to the normal port 8080. Port 8080 keeps working, so nothing stops while you switch.
+
+1. **On the server PC:** the installer opens port 8443 in the firewall and makes this PC trust the certificate. It then prints the secure addresses, e.g. `https://192.168.1.20:8443`.
+2. **On every other PC and phone, once:**
+   1. Open `http://<server address>:8080/secure.html`.
+   2. Download the certificate and check that its **fingerprint** matches the one in the server log (also shown on that page).
+   3. Install it as shown for Windows, Android or iPhone, then open the https address and bookmark it.
+
+   Until then, the program shows a small reminder at the bottom on plain http.
+3. **Renewal is automatic.** The server certificate is renewed before it ends, or when the PC gets a new address. Devices don't need to do anything again, because they trust the same hospital certificate (valid 10 years).
+4. **The hospital certificate can only vouch for this server's own names** (name constraints). It can't be used to fake Google, a bank or any public site.
+5. **Turn it off:** `Install.cmd -HttpsPort 0`. **Use your own certificate instead:** `-CertFile` (below).
+6. **Two-step sign-in and phone/browser alerts** work only over https.
+
+## Optional: your own certificate (instead of the automatic one)
 This adds encryption on the WiFi itself, for example if the WiFi is shared or old.
 1. On the server PC, in the server folder: `powershell -ExecutionPolicy Bypass -File make-selfsigned-cert.ps1 -Out C:\PatientFlowServer\server.pfx` and choose a password. This saves `server.pfx` (private: it stays on the server) and `server.cer` (public: for the other PCs).
 2. Reinstall the server with the certificate: `Install.cmd -CertFile C:\PatientFlowServer\server.pfx`. It asks for the password (hidden).

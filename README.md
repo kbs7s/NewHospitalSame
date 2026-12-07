@@ -25,6 +25,22 @@ The browser version has a new look: a split-screen sign-in, a new shell and side
 - **Tested on the real server:** admin, nurse and reception, in Arabic and English, through every department and page (45 for admin), with no errors.
 - **Preview without the hospital server:** `npm install && npm start` runs `server.js`, a **demo** server with made-up data, on port 3000, as AI Studio does. It is only for previewing the design. It is not part of the server package, and it must never be used in place of `hospital_server.exe`.
 
+## Version 1.33.0: automatic HTTPS, staff guide, management dashboard
+
+- **Automatic HTTPS on port 8443** (next to 8080, which keeps working):
+  - The server makes the hospital's own certificate authority and server certificate, and renews them by itself.
+  - The authority is name-constrained: it can't vouch for any public website.
+  - Each device trusts it once via `/secure.html` (steps for Windows, Android and iPhone, with the fingerprint to check). A small reminder shows on plain-http pages.
+  - The installer opens the port and makes the server PC trust it. See [REMOTE_ACCESS.md](REMOTE_ACCESS.md).
+- **Staff guide** (account menu → Staff guide): one printable A4 page in Arabic covering:
+  - The secure address, the "confirm it's you" window, two-step sign-in and devices.
+  - Emergency access, lockdown, alerts and the WhatsApp message to the doctor.
+  - What never to do.
+- **Management dashboard** (Admin tools → Management dashboard; also for the Accountant):
+  - Patients in hospital, room use, money still owed, and this month against last.
+  - One chart per measure over 6, 12 or 24 months: admissions, discharges, average stay, invoiced, collected, lab samples, imaging, operations, prescriptions and pharmacy sales.
+  - Table view, print and Excel (CSV). Counts and sums only; no patient appears.
+
 ## Version 1.32.0: WhatsApp message to the patient's doctor
 
 - **Admin tools → Doctors:** each doctor can have a **WhatsApp number**. A local Iraqi number (07…) is saved with the country code (964…).

@@ -13,6 +13,8 @@ import 'package:hospital_backend/version.dart';
 import 'package:hospital_backend/utils/notify.dart';
 import 'package:hospital_backend/utils/web_app.dart';
 import 'package:hospital_backend/security/audit_chain.dart';
+import 'package:hospital_backend/utils/local_ca.dart';
+import 'package:shelf/shelf.dart' show Handler;
 
 /// Hospital Patient Flow — local network backend server.
 ///
@@ -61,6 +63,9 @@ Future<void> _run(List<String> arguments) async {
     ..addOption('cert', help: 'HTTPS certificate: a .pfx/.p12 file, or a PEM chain (with --key)')
     ..addOption('key', help: 'HTTPS private key (PEM), when --cert is a PEM file')
     ..addOption('cert-password', help: 'Password for the .pfx file or encrypted key')
+    ..addOption('https-port',
+        defaultsTo: '8443',
+        help: 'Automatic HTTPS port with the hospital certificate (0 = off; not used with --cert)')
     ..addOption('web-dir', help: 'Folder of the browser version (default: web/ next to the program)')
     ..addFlag('help', abbr: 'h', negatable: false);
   final args = parser.parse(arguments);
@@ -115,12 +120,18 @@ Future<void> _run(List<String> arguments) async {
     // Devices show this once when they first connect; it must match.
     ServerLog.info('Certificate fingerprint (SHA-256): ${await ownFingerprint(server.port) ?? 'unknown'}');
   }
+  // 1.33.0: automatic HTTPS next to the plain port (when no --cert).
+  final httpsPort = int.tryParse(args['https-port'] as String) ?? 0;
+  if (security == null && httpsPort > 0) {
+    await _startAutoHttps(appDb, handler, args['host'] as String, httpsPort);
+  }
   if (web != null) ServerLog.info('Browser version: open the address below in Chrome or Edge (files: ${web.root.path})');
   ServerLog.info('On this PC, other devices on the same WiFi/LAN should use:');
   for (final interface in await NetworkInterface.list()) {
     for (final addr in interface.addresses) {
       if (!addr.isLoopback && addr.type == InternetAddressType.IPv4) {
         ServerLog.info('  $scheme://${addr.address}:${server.port}');
+        if (tlsInfo != null) ServerLog.info('  https://${addr.address}:${tlsInfo!.httpsPort}   (secure; trust the hospital certificate once: /secure.html)');
       }
     }
   }
@@ -186,4 +197,46 @@ Future<void> _run(List<String> arguments) async {
     appDb.close();
     exit(0);
   });
+}
+
+/// This PC's LAN IPv4 addresses (no loopback, no 169.254 auto-addresses).
+Future<List<String>> _lanIps() async => [
+      for (final i in await NetworkInterface.list())
+        for (final a in i.addresses)
+          if (a.type == InternetAddressType.IPv4 && !a.isLoopback && !a.address.startsWith('169.254.')) a.address
+    ];
+
+/// 1.33.0: HTTPS with the hospital's own certificate authority. The
+/// server certificate is checked twice a day and renewed (and the HTTPS
+/// listener restarted) when it is near its end or the PC's address
+/// changed; devices keep trusting the same CA.
+Future<void> _startAutoHttps(AppDatabase appDb, Handler handler, String host, int port) async {
+  final sec = securityOf[appDb]!;
+  Future<LocalCa> ensure() async => LocalCa.ensure(appDb.dataPath(['keys', 'tls']),
+      seal: sec.seal, open: sec.open, names: [Platform.localHostname], ips: await _lanIps());
+  HttpServer? server;
+  String? current;
+  Future<void> start() async {
+    final ca = await ensure();
+    if (ca.certPem == current && server != null) return;
+    await server?.close();
+    server = await shelf_io.serve(handler, host, port, securityContext: ca.context());
+    current = ca.certPem;
+    tlsInfo = TlsInfo(port, ca.caPem, ca.caFingerprint, ca.notAfter);
+    ServerLog.info('HTTPS on port $port (hospital certificate until ${ca.notAfter.toIso8601String().substring(0, 10)}; '
+        'CA fingerprint ${ca.caFingerprint})');
+  }
+
+  try {
+    await start();
+    Timer.periodic(const Duration(hours: 12), (_) async {
+      try {
+        await start();
+      } catch (e, st) {
+        ServerLog.error('[https] renewing the certificate failed', e, st);
+      }
+    });
+  } catch (e, st) {
+    ServerLog.error('[https] HTTPS could not start on port $port; plain HTTP keeps working', e, st);
+  }
 }

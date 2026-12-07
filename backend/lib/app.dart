@@ -47,10 +47,12 @@ import 'routes/change_routes.dart';
 import 'utils/approvals.dart';
 import 'utils/write_lock.dart';
 import 'utils/web_app.dart';
+import 'utils/local_ca.dart' show tlsInfo;
 import 'security/security.dart';
 import 'security/audit_chain.dart';
 import 'routes/security_routes.dart';
 import 'routes/cloud_routes.dart';
+import 'routes/management_routes.dart';
 import 'cloud/cloud_service.dart';
 import 'utils/notify.dart' show onNotified;
 
@@ -88,9 +90,29 @@ Handler buildHandler(AppDatabase appDb, SessionStore sessions, {bool logging = t
   Future<Response> replay(Request r) async => apiRouter.call(r);
   apiRouter = Router()
     ..get('/api/health', (Request request) => health(appDb))
+    // 1.33.0: automatic HTTPS. No sign-in needed: a CA certificate is
+    // public by design (it holds no key).
+    ..get('/api/tls', (Request request) => Response.ok(
+        jsonEncode(tlsInfo == null
+            ? {'https': false}
+            : {
+                'https': true,
+                'port': tlsInfo!.httpsPort,
+                'caFingerprint': tlsInfo!.caFingerprint,
+                'notAfter': tlsInfo!.notAfter.toIso8601String(),
+                'secureNow': request.requestedUri.scheme == 'https',
+              }),
+        headers: {'content-type': 'application/json'}))
+    ..get('/api/tls/ca.crt', (Request request) => tlsInfo == null
+        ? Response.notFound('HTTPS is off')
+        : Response.ok(tlsInfo!.caPem, headers: {
+            'content-type': 'application/x-x509-ca-cert',
+            'content-disposition': 'attachment; filename="PatientFlow-Hospital-CA.crt"',
+          }))
     ..mount('/api', authRoutes(security).call)
     ..mount('/api/security', securityRoutes(security).call)
     ..mount('/api', cloudRoutes(cloud).call)
+    ..mount('/api', managementRoutes(appDb.db).call)
     ..mount('/api/patients', patientRoutes(appDb).call)
     ..mount('/api/doctors', doctorRoutes(appDb.db).call)
     ..mount('/api/rooms', roomRoutes(appDb.db).call)
