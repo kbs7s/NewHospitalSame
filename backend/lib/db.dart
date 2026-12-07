@@ -2206,7 +2206,8 @@ class AppDatabase {
     }
 
     addColumns('rooms', ['daily_rate INTEGER']);
-    addColumns('doctors', ['username TEXT']);
+    // 1.32.0: the doctor's WhatsApp number (new-patient message).
+    addColumns('doctors', ['username TEXT', 'whatsapp TEXT']);
     // A price can be charged automatically for a lab test or an
     // operation (matched by the OR booking's surgery type), and can carry
     // a default share for the doctor: a percent of the line or a fixed amount.

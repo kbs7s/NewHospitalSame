@@ -25,6 +25,15 @@ The browser version has a new look: a split-screen sign-in, a new shell and side
 - **Tested on the real server:** admin, nurse and reception, in Arabic and English, through every department and page (45 for admin), with no errors.
 - **Preview without the hospital server:** `npm install && npm start` runs `server.js`, a **demo** server with made-up data, on port 3000, as AI Studio does. It is only for previewing the design. It is not part of the server package, and it must never be used in place of `hospital_server.exe`.
 
+## Version 1.32.0: WhatsApp message to the patient's doctor
+
+- **Admin tools → Doctors:** each doctor can have a **WhatsApp number**. A local Iraqi number (07…) is saved with the country code (964…).
+- **After registering a patient** (with "Offer the WhatsApp message after registering" on), and from the patient record's WhatsApp button:
+  - The dialog shows **the patient's doctor first**. One click opens WhatsApp to that doctor with the new-admission message (name, age, doctor, operation, patient number).
+  - The other WhatsApp recipients are still listed below.
+  - If the doctor has no number, the dialog says where to add it.
+- **Sent from the staff member's own WhatsApp** (WhatsApp Web or the app), as before. The server sends nothing itself, and each send is recorded in the WhatsApp log.
+
 ## Version 1.31.0: Firebase add-on — off-site backup copies and phone alerts
 
 The server and all patient data stay in the hospital and work without internet. Setup: [FIREBASE_SETUP.md](FIREBASE_SETUP.md).

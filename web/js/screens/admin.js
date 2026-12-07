@@ -240,17 +240,20 @@ function doctors(el, ctx) {
     let type = existing?.type || 'surgeon';
     const typeSel = select(s.specialty, ['surgeon', 'anesthesia', 'both'].map((t) => [t, s.doctorTypeLabel(t)]), { value: type, onChange: (v) => { type = v; } });
     const user = existing ? field(s.doctorSignInNotify, { value: existing.username || '', dir: 'ltr' }) : null;
+    // 1.32.0: the new-patient WhatsApp message goes straight to this doctor.
+    const wa = field(isArabic() ? 'رقم واتساب (مثل 07701234567)' : 'WhatsApp number (e.g. 07701234567)', { value: existing?.whatsapp || '', dir: 'ltr', type: 'tel' });
     const ok = await dialog({
       title: existing ? s.editDoctor : s.addDoctor,
       content: () => h('div', { style: { width: '380px', maxWidth: '100%', display: 'flex', flexDirection: 'column', gap: '14px' } }, name, typeSel,
+        h('div', wa, h('div.muted', { style: { fontSize: '12px', marginTop: '3px' } }, isArabic() ? 'يصل للطبيب رسالة واتساب عند تسجيل مريض جديد باسمه.' : 'The doctor gets a WhatsApp message when a new patient is registered under their name.')),
         user ? h('div', user, h('div.muted', { style: { fontSize: '12px', marginTop: '3px' } }, s.doctorSignInNotifyHint)) : null),
       actions: (close) => [button(s.cancel, { kind: 'text', onClick: () => close(false) }), button(s.save, { onClick: () => close(true) })],
     });
     if (!ok || !name.input.value.trim()) return;
     try {
-      if (!existing) await api.post('/api/doctors', { name: name.input.value.trim(), type });
+      if (!existing) await api.post('/api/doctors', { name: name.input.value.trim(), type, whatsapp: wa.input.value.trim() });
       else {
-        const b = { name: name.input.value.trim(), type };
+        const b = { name: name.input.value.trim(), type, whatsapp: wa.input.value.trim() };
         if (user.input.value.trim() !== (existing.username || '')) b.username = user.input.value.trim();
         await api.put(`/api/doctors/${existing.id}`, b);
       }
@@ -263,7 +266,8 @@ function doctors(el, ctx) {
     try { list = await api.get('/api/doctors', { includeInactive: 'true' }); } catch (e) { toast(s.couldNotLoad(e.message), 'error'); list = []; }
     put(body, !list.length ? h('div', { style: { height: '50vh' } }, emptyState('medical_information_outlined', s.noDoctors, s.noDoctorsHint)) : list.map((d) => tile({
       color: d.active ? 'var(--brand)' : 'var(--text-faint)', lead: 'medical_information_outlined', title: d.name, faded: !d.active,
-      subtitle: h('span', { style: { display: 'inline-flex', gap: '6px' } }, statusBadge(s.doctorTypeLabel(d.type), 'floor', { dense: true }), d.active ? null : statusBadge(s.hidden, 'neutral', { dense: true })),
+      subtitle: h('span', { style: { display: 'inline-flex', gap: '6px', alignItems: 'center' } }, statusBadge(s.doctorTypeLabel(d.type), 'floor', { dense: true }), d.active ? null : statusBadge(s.hidden, 'neutral', { dense: true }),
+        d.whatsapp ? h('span', { dir: 'ltr', style: { display: 'inline-flex', gap: '3px', alignItems: 'center', color: 'var(--success)', fontSize: '12.5px' } }, icon('chat_rounded', 14), '+' + d.whatsapp) : null),
       trailing: [iconButton('edit_outlined', { title: s.edit, onClick: () => editor(d) }), iconButton(d.active ? 'visibility_off_outlined' : 'visibility_outlined', { title: d.active ? s.hideFromList : s.showInList, onClick: () => toggle(d) })],
     })));
   }

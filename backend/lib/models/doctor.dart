@@ -7,7 +7,10 @@ class Doctor {
   /// The doctor's sign-in, for their notifications (1.10.0).
   final String? username;
 
-  Doctor({required this.id, required this.name, required this.type, this.active = true, this.username});
+  /// WhatsApp number with country code, digits only (1.32.0).
+  final String? whatsapp;
+
+  Doctor({required this.id, required this.name, required this.type, this.active = true, this.username, this.whatsapp});
 
   factory Doctor.fromRow(Map<String, dynamic> row) => Doctor(
         id: row['id'] as int,
@@ -15,6 +18,7 @@ class Doctor {
         type: row['type'] as String,
         active: (row['active'] as int? ?? 1) == 1,
         username: row['username'] as String?,
+        whatsapp: row['whatsapp'] as String?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -23,5 +27,6 @@ class Doctor {
         'type': type,
         'active': active,
         'username': username,
+        'whatsapp': whatsapp,
       };
 }
