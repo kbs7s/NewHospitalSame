@@ -110,7 +110,7 @@ void main() {
     raw.execute("INSERT INTO users (username, password_hash, role) VALUES ('nina', 'x', 'Nurse');");
     expect(() => raw.execute("INSERT INTO users (username, password_hash, role) VALUES ('r', 'x', 'RoomManager');"),
         throwsA(isA<SqliteException>()));
-    raw.dispose();
+    raw.close();
     final db = AppDatabase.open(path: path);
     db.db.execute("INSERT INTO users (username, password_hash, role) VALUES ('rooms1', 'x', 'RoomManager');");
     expect([for (final r in db.db.select('SELECT username, role FROM users ORDER BY id;')) '${r['username']}:${r['role']}'],

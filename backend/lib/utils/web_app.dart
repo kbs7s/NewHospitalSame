@@ -54,6 +54,8 @@ class WebApp {
       if (explicit != null && explicit.trim().isNotEmpty) explicit.trim(),
       if (explicit == null) ...[
         '${File(Platform.resolvedExecutable).parent.path}${Platform.pathSeparator}web',
+        // 1.34.0: the program is in bin\ (next to lib\ with SQLite).
+        '${File(Platform.resolvedExecutable).parent.parent.path}${Platform.pathSeparator}web',
         '${Directory.current.path}${Platform.pathSeparator}web',
       ],
     ];

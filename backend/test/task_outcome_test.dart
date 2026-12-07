@@ -98,7 +98,7 @@ void main() {
         created_at TEXT NOT NULL DEFAULT (datetime('now')), done_by TEXT, done_at TEXT, closed_reason TEXT);
     ''');
     old.execute("INSERT INTO nurse_tasks (pid, type, text, status, created_by) VALUES ('P1', 'medication', 'x', 'done', 'n');");
-    old.dispose();
+    old.close();
     final db = AppDatabase.open(path: path);
     final row = db.db.select('SELECT text, outcome, outcome_note FROM nurse_tasks;').single;
     expect([row['text'], row['outcome'], row['outcome_note']], ['x', null, null]);

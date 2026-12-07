@@ -119,10 +119,13 @@ function Protect-Folder([string]$path) {
 function Main {
   if (-not $DataDir) { $script:DataDir = Join-Path $InstallDir 'data' }
   $here = $PSScriptRoot
-  $exeSource = Join-Path $here 'hospital_server.exe'
-  $exeTarget = Join-Path $InstallDir 'hospital_server.exe'
+  # 1.34.0: the program is in bin\ with its own SQLite in lib\ (packages
+  # before 1.34 had hospital_server.exe next to this script).
+  $bundled = Test-Path (Join-Path $here 'bin\hospital_server.exe')
+  $exeSource = if ($bundled) { Join-Path $here 'bin\hospital_server.exe' } else { Join-Path $here 'hospital_server.exe' }
+  $exeTarget = if ($bundled) { Join-Path $InstallDir 'bin\hospital_server.exe' } else { Join-Path $InstallDir 'hospital_server.exe' }
 
-  if (-not (Test-Path $exeSource)) { throw "hospital_server.exe not found next to this script ($here)." }
+  if (-not (Test-Path $exeSource)) { throw "hospital_server.exe not found in this folder or its bin\ folder ($here)." }
   if ($Port -lt 1 -or $Port -gt 65535) { throw "Invalid port $Port" }
 
   # HTTPS: ask for the .pfx password here (hidden) instead of on a command line.
@@ -157,7 +160,7 @@ function Main {
       Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
       Start-Sleep -Seconds 2
     }
-    Get-Process hospital_server -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exeTarget } |
+    Get-Process hospital_server -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$InstallDir*" } |
       Stop-Process -Force -ErrorAction SilentlyContinue
   }
 
@@ -174,7 +177,19 @@ function Main {
     foreach ($f in $folders) { Protect-Folder $f }
   }
 
-  Step "Copy hospital_server.exe to $InstallDir" { Copy-Item $exeSource $exeTarget -Force }
+  if ($bundled) {
+    Step "Copy the program (bin\) and its SQLite (lib\) to $InstallDir" {
+      foreach ($d in 'bin', 'lib') {
+        $t = Join-Path $InstallDir $d
+        if (Test-Path $t) { Remove-Item $t -Recurse -Force }
+        Copy-Item (Join-Path $here $d) $t -Recurse
+      }
+      # The old single-file program of earlier versions.
+      Remove-Item (Join-Path $InstallDir 'hospital_server.exe') -Force -ErrorAction SilentlyContinue
+    }
+  } else {
+    Step "Copy hospital_server.exe to $InstallDir" { Copy-Item $exeSource $exeTarget -Force }
+  }
 
   # The browser version. The server hands it out from web\ next to the exe:
   # staff open the server's address in Chrome or Edge.

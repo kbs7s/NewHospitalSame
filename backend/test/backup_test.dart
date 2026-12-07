@@ -96,7 +96,7 @@ void main() {
     await CryptoBox.decryptFile('${dir.path}/backups/${safety['name']}', plain, appDb.backupKeyring!.current);
     final copy = sqlite3.open(plain, mode: OpenMode.readOnly);
     expect(copy.select('SELECT pid FROM patients ORDER BY pid;').map((r) => r['pid']), ['P1', 'P2']);
-    copy.dispose();
+    copy.close();
   });
 
   test('restore checks the file and needs confirmation and Admin', () async {
@@ -105,7 +105,7 @@ void main() {
     final noAdmin = sqlite3.open('${dir.path}/backups/hospital_backup_noadmin.db');
     noAdmin.execute('CREATE TABLE users (id INTEGER, username TEXT, role TEXT);');
     noAdmin.execute('CREATE TABLE patients (pid TEXT);');
-    noAdmin.dispose();
+    noAdmin.close();
 
     Future<String?> codeFor(Map body, {String? token}) async =>
         (await json(await call('POST', '/api/backup/restore', token: token ?? admin, body: body)))['code']
@@ -144,7 +144,7 @@ void main() {
         hidden INTEGER NOT NULL DEFAULT 0, type TEXT, stage TEXT NOT NULL DEFAULT 'active',
         updated_at TEXT NOT NULL DEFAULT (datetime('now')));''');
     old.execute("INSERT INTO patients (pid, p_name) VALUES ('OLD1', 'Legacy');");
-    old.dispose();
+    old.close();
 
     final r = await call('POST', '/api/backup/restore',
         token: admin, body: {'name': 'hospital_backup_old.db', 'confirm': true});

@@ -89,7 +89,7 @@ void main() {
           [Passwords.legacyHash('boss-pw')]);
       old.execute("INSERT INTO users (username, password_hash, role) VALUES ('nina', ?, 'Nurse');",
           [Passwords.legacyHash('x')]);
-      old.dispose();
+      old.close();
 
       final db = AppDatabase.open(path: path);
       final h = buildHandler(db, SessionStore(db.db), logging: false);

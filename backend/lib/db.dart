@@ -192,7 +192,7 @@ class AppDatabase {
     try {
       return '${d.select('PRAGMA integrity_check;').first.values.first}';
     } finally {
-      d.dispose();
+      d.close();
     }
   }
 
@@ -322,7 +322,7 @@ class AppDatabase {
     } catch (e) {
       throw BackupException('backup_invalid', 'Not a valid database file: $e');
     } finally {
-      src?.dispose();
+      src?.close();
     }
   }
 
@@ -350,7 +350,7 @@ class AppDatabase {
       try {
         await src.backup(db, nPage: -1).drain<void>();
       } finally {
-        src.dispose();
+        src.close();
       }
       db.execute('PRAGMA foreign_keys = ON;');
       _createSchema();
@@ -391,7 +391,7 @@ class AppDatabase {
           result['patients'] = n('patients');
           result['users'] = n('users');
         } finally {
-          d.dispose();
+          d.close();
         }
       } finally {
         done();
@@ -2365,7 +2365,7 @@ class AppDatabase {
   static const defaultAdminPassword = 'admin123';
 
   void close() {
-    db.dispose();
+    db.close();
     // An in-memory (test) database's temporary data folder goes with it.
     if (path == ':memory:' && Directory(dataDir).uri.pathSegments.any((s) => s.startsWith('hospital_data_'))) {
       try {

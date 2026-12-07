@@ -498,7 +498,7 @@ void main() {
         'hidden INTEGER NOT NULL DEFAULT 0);');
     old.execute('INSERT INTO patients (pid, p_name, time_in) VALUES (?, ?, ?);',
         ['OLD1', 'Legacy', DateTime.now().toIso8601String()]);
-    old.dispose();
+    old.close();
 
     final db = AppDatabase.open(path: path);
     final row = db.db.select('SELECT created_at FROM patients WHERE pid = ?;', ['OLD1']).first;

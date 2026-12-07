@@ -288,6 +288,6 @@ void main() {
     // A raw read-only open confirms the file is a valid database.
     final raw = sqlite3.open(path, mode: OpenMode.readOnly);
     expect(raw.select('PRAGMA integrity_check;').first.values.first, 'ok');
-    raw.dispose();
+    raw.close();
   });
 }

@@ -324,7 +324,7 @@ void main() {
         "VALUES (7, 'OUT-2026-0001', 'outgoing', 'issued', 'قديم', 'نص', 'w1');");
     raw.execute("INSERT INTO letter_attachments (letter_id, file_name, stored_name, mime, size, sha256, uploaded_by) "
         "VALUES (7, 'a.pdf', 's.pdf', 'application/pdf', 1, 'x', 'w1');");
-    raw.dispose();
+    raw.close();
 
     final db = AppDatabase.open(path: path);
     final row = db.db.select('SELECT * FROM letters WHERE id = 7;').first;

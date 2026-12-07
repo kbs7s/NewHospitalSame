@@ -38,22 +38,56 @@ jobs:
       - uses: dart-lang/setup-dart@v1
         with:
           sdk: 3.13.3
-      - name: Build hospital_server.exe
+      # 1.34.0: SQLite 3.x is built in with build hooks, so the program is
+      # made with `dart build cli`: bin\hospital_server.exe + lib\sqlite3.dll.
+      - name: Build hospital_server.exe (with its own SQLite)
         working-directory: backend
         shell: pwsh
         run: |
           dart pub get
+          dart build cli -t bin/hospital_server.dart -o ../build/cli
           New-Item -ItemType Directory -Force ../build/PatientFlow-Server | Out-Null
-          dart compile exe bin/server.dart -o ../build/PatientFlow-Server/hospital_server.exe
-      - name: Package (exe + web + scripts + guides)
+          Copy-Item ../build/cli/bundle/bin ../build/PatientFlow-Server/bin -Recurse
+          Copy-Item ../build/cli/bundle/lib ../build/PatientFlow-Server/lib -Recurse
+          Get-ChildItem -Recurse ../build/PatientFlow-Server | Select-Object FullName, Length
+      - name: Package (program + web + scripts + guides)
         shell: pwsh
         run: |
           $out = 'build/PatientFlow-Server'
           Copy-Item web "$out/web" -Recurse
           New-Item -ItemType Directory -Force "$out/tools" | Out-Null
           Copy-Item tools/* "$out/tools/"
-          Copy-Item Install.cmd, install-server.ps1, uninstall-server.ps1, make-selfsigned-cert.ps1, README.md, SETUP_GUIDE.md, REMOTE_ACCESS.md, RELEASE_NOTES_*.md $out
-          & "$out/hospital_server.exe" --help
+          Copy-Item Install.cmd, install-server.ps1, uninstall-server.ps1, make-selfsigned-cert.ps1, README.md, SETUP_GUIDE.md, REMOTE_ACCESS.md, FIREBASE_SETUP.md, DISASTER_RECOVERY.md, RELEASE_NOTES_*.md $out
+          & "$out/bin/hospital_server.exe" --help
+      # Start the packaged program on a new database and check that the
+      # database answers (proves the bundled SQLite loads on Windows), that
+      # the browser version is found next to it, and that HTTPS starts.
+      - name: Smoke test on Windows
+        shell: pwsh
+        run: |
+          $out = (Resolve-Path 'build/PatientFlow-Server').Path
+          $data = Join-Path $env:RUNNER_TEMP 'pf-smoke'
+          New-Item -ItemType Directory -Force $data | Out-Null
+          $p = Start-Process -FilePath "$out/bin/hospital_server.exe" -ArgumentList '--port','8099','--https-port','8449','--db',"$data/hospital.db",'--backup-hours','0' -PassThru -WorkingDirectory $data
+          try {
+            $ok = $false
+            for ($i = 0; $i -lt 60 -and -not $ok; $i++) {
+              Start-Sleep -Seconds 1
+              try { $h = Invoke-RestMethod http://127.0.0.1:8099/api/health; $ok = $h.database } catch {}
+            }
+            if (-not $ok) { throw 'The server did not answer with a working database' }
+            Write-Host "Health: version $($h.version), database $($h.database)"
+            $page = Invoke-WebRequest http://127.0.0.1:8099/ -UseBasicParsing
+            if ($page.Content -notmatch 'js/app.js') { throw 'The browser version was not served' }
+            $tls = Invoke-RestMethod http://127.0.0.1:8099/api/tls
+            if (-not $tls.https) { throw 'Automatic HTTPS did not start' }
+            Write-Host "HTTPS on $($tls.port), CA $($tls.caFingerprint.Substring(0, 20))..."
+            $login = Invoke-RestMethod http://127.0.0.1:8099/api/login -Method Post -ContentType 'application/json' -Body '{"username":"admin","password":"admin123"}'
+            if (-not $login.token) { throw 'Sign-in did not work' }
+            Write-Host 'Smoke test passed'
+          } finally {
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: PatientFlow-Server-windows

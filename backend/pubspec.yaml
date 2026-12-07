@@ -1,6 +1,6 @@
 name: hospital_backend
 description: Local-network backend server for the Hospital Patient Flow system.
-version: 1.33.0
+version: 1.34.0
 publish_to: none
 
 environment:
@@ -9,7 +9,7 @@ environment:
 dependencies:
   shelf: ^1.4.1
   shelf_router: ^1.1.4
-  sqlite3: ^2.4.0
+  sqlite3: ^3.0.0
   crypto: ^3.0.3
   uuid: ^4.4.0
   args: ^2.5.0

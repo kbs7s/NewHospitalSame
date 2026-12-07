@@ -147,7 +147,7 @@ void main() {
         disabled INTEGER NOT NULL DEFAULT 0);
     ''');
     raw.execute("INSERT INTO users (username, password_hash, role, disabled) VALUES ('ins1', 'h1', 'Insurance', 1);");
-    raw.dispose();
+    raw.close();
     final db = AppDatabase.open(path: path);
     db.db.execute("INSERT INTO users (username, password_hash, role) VALUES ('res1', 'x', 'ResidentDoctor');");
     db.db.execute("INSERT INTO users (username, password_hash, role) VALUES ('tv1', 'x', 'Display');");

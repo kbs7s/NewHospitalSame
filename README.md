@@ -7,7 +7,7 @@ The Flutter Windows and Android apps are **not** part of this package.
 
 | Path | What it is |
 |---|---|
-| `hospital_server.exe` | The server (API + database + hands out `web/`). Built from Dart 3.13.3. |
+| `bin\hospital_server.exe` + `lib\sqlite3.dll` | The server (API + database + hands out `web/`), with its own SQLite since 1.34.0. Built from Dart 3.13.3. |
 | `web/` | The browser version (plain HTML/CSS/JavaScript modules, no build step). |
 | `Install.cmd`, `install-server.ps1` | Install / update the server as a startup task. |
 | `uninstall-server.ps1` | Remove the task and the firewall rule (data is kept). |
@@ -24,6 +24,16 @@ The browser version has a new look: a split-screen sign-in, a new shell and side
 - **Lighter sign-in picture:** 876 KB → 196 KB, same size.
 - **Tested on the real server:** admin, nurse and reception, in Arabic and English, through every department and page (45 for admin), with no errors.
 - **Preview without the hospital server:** `npm install && npm start` runs `server.js`, a **demo** server with made-up data, on port 3000, as AI Studio does. It is only for previewing the design. It is not part of the server package, and it must never be used in place of `hospital_server.exe`.
+
+## Version 1.34.0: the server carries its own SQLite
+
+- Until now, the server on Windows used the copy of SQLite built into Windows (`winsqlite3.dll`). That copy is undocumented, and its version depends on the Windows build.
+- From 1.34.0 the package carries its own current SQLite (**3.54.1**, through the `sqlite3` 3.x Dart package). The same SQLite now runs on every PC.
+- The package now has `bin\hospital_server.exe` and `lib\sqlite3.dll` (keep them together). `Install.cmd` copies both and removes the old single program; data and settings are not touched.
+- **Checks:**
+  - All 425 server tests pass on it.
+  - The built program ran on a copy of real test data.
+  - CI now also **starts the packaged server on Windows**: database, browser version, HTTPS and sign-in must all work before the package is published.
 
 ## Version 1.33.0: automatic HTTPS, staff guide, management dashboard
 
@@ -213,7 +223,7 @@ The server's Dart source is now in `backend/`: 37 route files, the database, and
   - It runs the tests first.
   - It then packages `hospital_server.exe`, `web/`, the install scripts and the guides.
   - The zip is under the workflow run's **Artifacts**.
-  - To build by hand on a Windows PC with Dart: `cd backend`, `dart pub get`, `dart compile exe bin/server.dart -o hospital_server.exe`.
+  - To build by hand on a Windows PC with Dart: `cd backend`, `dart pub get`, `dart build cli -t bin/hospital_server.dart -o ..\build\cli`. This gives `bundle\bin\hospital_server.exe` and `bundle\lib\sqlite3.dll`; keep the two folders side by side.
 - **No hospital data in git:** `backend/.gitignore` keeps databases, backups, PDFs, letter files, logs and certificates out. The archive you sent contained a `hospital.db`, 13 backups, PDFs and a server log; those were **not** added.
 
 ## Nursing station (the idea of the SHIFAA nursing program)

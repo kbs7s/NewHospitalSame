@@ -195,7 +195,7 @@ void main() {
     raw.execute("INSERT INTO letters (direction, status, number, subject, created_by, letter_type) VALUES ('outgoing', 'issued', '7', 's', 'k', 'free');");
     expect(() => raw.execute("INSERT INTO letters (direction, subject, created_by, letter_type) VALUES ('outgoing', 's', 'k', 'birth');"),
         throwsA(isA<SqliteException>()));
-    raw.dispose();
+    raw.close();
     final db = AppDatabase.open(path: path);
     db.db.execute("INSERT INTO letters (direction, subject, created_by, letter_type) VALUES ('outgoing', 's', 'k', 'birth');");
     expect([for (final r in db.db.select('SELECT letter_type, number FROM letters ORDER BY id;')) '${r['letter_type']}:${r['number']}'],

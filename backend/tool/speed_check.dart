@@ -51,7 +51,7 @@ Future<void> main(List<String> args) async {
         consent,
       ]);
     }
-    insert.dispose();
+    insert.close();
     db.execute('''
       INSERT INTO invoices (number, pid, subtotal, total, paid, status, created_by)
       SELECT 'INV-' || pid, pid, 100000, 100000, 0, 'unpaid', 'admin' FROM patients WHERE rowid % 4 = 0;

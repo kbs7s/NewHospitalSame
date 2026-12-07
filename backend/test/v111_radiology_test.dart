@@ -162,7 +162,7 @@ void main() {
         must_change_password INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')));
     ''');
     raw.execute("INSERT INTO users (username, password_hash, role) VALUES ('rooms1', 'x', 'RoomManager');");
-    raw.dispose();
+    raw.close();
     final db = AppDatabase.open(path: path);
     db.db.execute("INSERT INTO users (username, password_hash, role) VALUES ('xray1', 'x', 'Radiology');");
     expect([for (final r in db.db.select('SELECT role FROM users ORDER BY id;')) r['role']], ['RoomManager', 'Radiology']);

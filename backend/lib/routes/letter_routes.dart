@@ -116,7 +116,7 @@ int nextLetterNumber(AppDatabase appDb) {
       next++;
     }
   } finally {
-    used.dispose();
+    used.close();
   }
   return next;
 }

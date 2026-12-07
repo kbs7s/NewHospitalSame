@@ -440,7 +440,7 @@ void main() {
     ''');
     raw.execute("INSERT INTO invoices (id, number, pid, total, insurance_share, paid, status, created_by) VALUES (1, 'INV-1', 'P', 5000, 5000, 5000, 'paid', 'a');");
     raw.execute("INSERT INTO payments (invoice_id, amount, method, payer, received_by) VALUES (1, 5000, 'card', 'insurance', 'a');");
-    raw.dispose();
+    raw.close();
     final db = AppDatabase.open(path: path);
     final p = db.db.select('SELECT * FROM payments;').single;
     expect([p['amount'], p['method'], p['payer'], p['currency'], p['amount_cur']], [5000, 'card', 'insurance', 'IQD', 5000]);
