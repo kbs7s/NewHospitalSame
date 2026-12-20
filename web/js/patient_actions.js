@@ -1,4 +1,4 @@
-// Finish surgery, discharge, assign a room (app/lib/widgets/patient_actions.dart).
+// Finish surgery, discharge, assign a room.
 import { api } from './api.js';
 import { s } from './i18n.js';
 import { h, icon, button, dialog, field, toast } from './ui.js';

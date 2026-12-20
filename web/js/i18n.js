@@ -1,6 +1,5 @@
-// English / Arabic. The texts are the app's own (strings.js is generated
-// from app/lib/l10n/strings.dart); strings_extra.js adds the few the
-// generator can't convert.
+// English / Arabic. Texts are in strings.js; strings_extra.js adds the few that
+// need more than one statement.
 import { buildStrings } from './strings.js';
 import { extraStrings } from './strings_extra.js';
 import { serverErrorText } from './server_errors.js';
@@ -90,7 +89,7 @@ export function pad2(n) { return String(n).padStart(2, '0'); }
 export function parseServerDate(v) {
   if (!v) return null;
   if (v instanceof Date) return v;
-  // parseServerTime (utils/time_format.dart): SQLite's "YYYY-MM-DD HH:MM[:SS]"
+  // parseServerTime: SQLite's "YYYY-MM-DD HH:MM[:SS]"
   // is UTC; an ISO time without a zone is the server PC's local time.
   const t = String(v).trim();
   const d = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/.test(t) ? new Date(t.replace(' ', 'T') + 'Z') : new Date(t);

@@ -1,5 +1,4 @@
-// The price list (price_list_screen.dart) and the insurance companies
-// (insurers_screen.dart).
+// The price list and the insurance companies.
 import { api, ApprovalPending } from '../api.js';
 import { s, isArabic } from '../i18n.js';
 import { h, put, icon, iconButton, button, dialog, field, toast, fab, emptyState, spinner } from '../ui.js';

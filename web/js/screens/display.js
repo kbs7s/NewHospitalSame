@@ -1,4 +1,4 @@
-// The patients screen for a TV (app/lib/screens/display_board_screen.dart):
+// The patients screen for a TV:
 // large type, as many rows as fit, turning pages by itself.
 import { api } from '../api.js';
 import { s, fmtDate, pad2 } from '../i18n.js';

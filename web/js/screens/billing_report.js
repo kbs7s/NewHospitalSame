@@ -1,4 +1,4 @@
-// The billing report (billing_report_screen.dart) and the billing log.
+// The billing report and the billing log.
 import { api } from '../api.js';
 import { s, fmtDateTime } from '../i18n.js';
 import { h, put, iconButton, button, emptyState, spinner } from '../ui.js';

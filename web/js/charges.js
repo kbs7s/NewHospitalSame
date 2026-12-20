@@ -1,4 +1,4 @@
-// Charge requests ("طلب حساب", charge_widgets.dart): a department asks
+// Charge requests: a department asks
 // Billing to collect for what it did; the inpatients card.
 import { api } from './api.js';
 import { s, isArabic } from './i18n.js';

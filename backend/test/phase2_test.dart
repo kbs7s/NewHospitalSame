@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:test/test.dart';
 
@@ -97,7 +96,7 @@ void main() {
       expect(pids(r), ['C1']);
     });
 
-    test('older apps keep the old list endpoint, unchanged', () async {
+    test('the plain list endpoint stays unchanged', () async {
       await s.addPatient('E1');
       await s.addPatient('E2');
       await s.call('POST', '/api/patients/E2/discharge', token: s.admin);
@@ -192,8 +191,6 @@ void main() {
       await s.addPatient('L1');
       s.appDb.db.execute(
           "INSERT INTO whatsapp_log (pid, recipient_number, message, sent_by) VALUES ('L1', '1', 'a', 'admin'), ('L1', '2', 'b', 'admin');");
-      s.appDb.db.execute(
-          "INSERT INTO print_jobs (kind, pid, file_path, created_by) VALUES ('receipt', 'L1', 'x.pdf', 'admin'), ('receipt', 'L1', 'y.pdf', 'admin');");
       for (var i = 0; i < 2; i++) {
         await s.call('POST', '/api/tasks', token: s.admin, body: {'pid': 'L1', 'type': 'note', 'text': 'n$i'});
         await s.call('POST', '/api/billing/invoices', token: s.admin, body: {
@@ -205,7 +202,6 @@ void main() {
       }
       for (final path in [
         '/api/whatsapp/log',
-        '/api/print/jobs',
         '/api/tasks',
         '/api/billing/invoices',
         '/api/billing/audit',
@@ -339,18 +335,9 @@ void main() {
   });
 
   group('all-or-nothing saves', () {
-    final pdf = base64.encode(utf8.encode('%PDF-1.4 test paper'));
-
-    int pdfFiles() {
-      final dir = Directory(s.appDb.dataPath(['pdfs']));
-      if (!dir.existsSync()) return 0;
-      return dir.listSync(recursive: true).whereType<File>().length;
-    }
-
-    test('registration saves the patient, history, paper and WhatsApp log together', () async {
+    test('registration saves the patient, history and WhatsApp log together', () async {
       final r = await s.call('POST', '/api/patients/register', token: s.admin, body: {
         'patient': {'pid': 'REG1', 'pName': 'New Patient'},
-        'paper': {'pdf': pdf, 'print': true},
         'whatsapp': [
           {'recipientNumber': '0770', 'message': 'Registered'}
         ],
@@ -358,21 +345,15 @@ void main() {
       expect(r.statusCode, 201);
       final body = await s.json(r) as Map;
       expect(body['patient']['pid'], 'REG1');
-      expect(body['paper']['jobId'], isA<int>());
-      expect(body['paper']['archived'], startsWith('pdfs/'));
       expect(s.count("SELECT COUNT(*) FROM patient_movements WHERE pid = 'REG1' AND action = 'Registered';"), 1);
-      expect(s.count("SELECT COUNT(*) FROM pdf_archive WHERE pid = 'REG1';"), 1);
-      expect(s.count("SELECT COUNT(*) FROM print_jobs WHERE pid = 'REG1';"), 1);
       expect(s.count("SELECT COUNT(*) FROM whatsapp_log WHERE pid = 'REG1';"), 1);
-      expect(pdfFiles(), 1);
     });
 
-    for (final table in ['patient_movements', 'pdf_archive', 'print_jobs', 'whatsapp_log']) {
+    for (final table in ['patient_movements', 'whatsapp_log']) {
       test('registration keeps nothing if saving $table fails', () async {
         s.failNext(table);
         final r = await s.call('POST', '/api/patients/register', token: s.admin, body: {
           'patient': {'pid': 'REG2', 'pName': 'New Patient'},
-          'paper': {'pdf': pdf, 'print': true},
           'whatsapp': [
             {'recipientNumber': '0770', 'message': 'Registered'}
           ],
@@ -380,10 +361,7 @@ void main() {
         expect(r.statusCode, 409);
         expect(s.count("SELECT COUNT(*) FROM patients WHERE pid = 'REG2';"), 0);
         expect(s.count("SELECT COUNT(*) FROM patient_movements WHERE pid = 'REG2';"), 0);
-        expect(s.count("SELECT COUNT(*) FROM pdf_archive WHERE pid = 'REG2';"), 0);
-        expect(s.count("SELECT COUNT(*) FROM print_jobs WHERE pid = 'REG2';"), 0);
         expect(s.count("SELECT COUNT(*) FROM whatsapp_log WHERE pid = 'REG2';"), 0);
-        expect(pdfFiles(), 0, reason: 'the PDF file is removed again');
       });
     }
 
@@ -393,12 +371,6 @@ void main() {
         'patient': {'pid': 'DUP'},
       });
       expect(dup.statusCode, 409);
-      final notPdf = await s.call('POST', '/api/patients/register', token: s.admin, body: {
-        'patient': {'pid': 'NP1'},
-        'paper': {'pdf': base64.encode(utf8.encode('hello')), 'print': true},
-      });
-      expect(notPdf.statusCode, 400);
-      expect(s.count("SELECT COUNT(*) FROM patients WHERE pid = 'NP1';"), 0);
       final nurse = await s.makeUser('n2', 'Nurse');
       expect((await s.call('POST', '/api/patients/register', token: nurse, body: {'patient': {'pid': 'X'}})).statusCode,
           403);

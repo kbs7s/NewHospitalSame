@@ -1,7 +1,5 @@
-// The lab's dialogs and the patient record's lab part (app/lib/screens/
-// lab_screens.dart): order tests, enter a result, the order tile, the
-// worklist table; and the patient picker shared by the departments
-// (invoices_screen.dart showPatientPicker).
+// The lab's dialogs and the patient record's lab part: order tests, enter a result, the order tile, the
+// worklist table; and the patient picker shared by the departments.
 import { api } from './api.js';
 import { s, fmtDateTime } from './i18n.js';
 import { h, icon, button, dialog, field, toast, spinner } from './ui.js';

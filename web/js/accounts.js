@@ -1,4 +1,4 @@
-// Accounts (models/accounts.dart): the sheet kinds, their item keys and
+// Accounts: the sheet kinds, their item keys and
 // default labels, the sums, the amount in Arabic words, and money as the
 // old program printed it.
 export const ACC_KINDS = ['ops', 'cath', 'endo', 'supp'];

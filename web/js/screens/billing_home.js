@@ -1,5 +1,5 @@
-// The billing dashboard (BillingDashboardScreen, money_reports_screen.dart)
-// and the charge requests list (charge_requests_screen.dart).
+// The billing dashboard
+// and the charge requests list.
 import { api, ApprovalPending } from '../api.js';
 import { s, fmtDate, fmtDateTime } from '../i18n.js';
 import { h, put, iconButton, button, toast, emptyState, spinner } from '../ui.js';

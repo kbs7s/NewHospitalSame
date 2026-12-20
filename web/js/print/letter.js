@@ -1,4 +1,4 @@
-// A letter on A4 (letter_layout.dart, pdf_service.dart buildLetterDocument):
+// A letter on A4:
 // the letterhead (or its image), number and date, to, subject, the body or
 // the sick leave table, the closing, copies, the signature with the stamp
 // and the QR check code, the writer, the slogan or footer image.

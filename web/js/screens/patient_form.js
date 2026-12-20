@@ -1,4 +1,4 @@
-// Registering / editing a patient (app/lib/screens/patient_form_screen.dart):
+// Registering / editing a patient:
 // the kind of patient first (insurance, new, cath), then the form with its
 // steps, the insurance case, cath details, alerts, the live consent texts
 // and the summary card.
@@ -14,7 +14,7 @@ import { buildStrings } from '../strings.js';
 const ALERTS = ['Diabetes', 'Hypertension', 'Allergy', 'Fall risk', 'Special precaution'];
 const typeIcon = (t) => ({ Insurance: 'health_and_safety_outlined', Catheterization: 'monitor_heart_outlined' })[t] || 'person_add_alt_1_rounded';
 
-// ---- ConsentTemplates (app/lib/constants/consent_templates.dart) ----
+// ---- ConsentTemplates ----
 const fallback = (v, placeholder) => (v && v.trim() ? v.trim() : `( ${placeholder} )`);
 export function surgeryConsent({ patientName, surgeryType, doctorName, anesthesiaDoctor, date }) {
   return `اني المريض ${fallback(patientName, 'اسم المريض')} الموقع ادناه اوافق على اجراء ${fallback(surgeryType, 'اسم العملية')} `
@@ -52,7 +52,7 @@ export function familyConsent({ patientName, surgeryType, doctorName, conditionD
 // The consent is always Arabic: the procedure's Arabic name (S(true).cathProcedureLabel).
 const AR = buildStrings((en, ar) => ar, true);
 
-/** LabeledField: the label above the box (ui_kit.dart). */
+/** LabeledField: the label above the box. */
 function labeled(label, control, { required, locked } = {}) {
   return h(`label.labeled${locked ? '.locked' : ''}`,
     h('span.labeled-label', label, required ? h('span', { style: { color: 'var(--surgery)' } }, ' *') : null),

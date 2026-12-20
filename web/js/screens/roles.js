@@ -1,7 +1,7 @@
-// Roles (admin_roles_screen.dart): a card per role with its people, who is
+// Roles: a card per role with its people, who is
 // online and today's numbers; one role's control page (users, access
-// switches, notifications, view as this role); the approvals page
-// (approvals_screen.dart); and the Overview tab (dashboard_summary_screen.dart).
+// switches, notifications, view as this role); the approvals page;
+// and the Overview tab.
 import { api } from '../api.js';
 import { s, fmtDateTime, isArabic } from '../i18n.js';
 import { h, put, icon, iconButton, button, dialog, toast, emptyState, spinner, field } from '../ui.js';

@@ -1,5 +1,4 @@
-// The pharmacy's prints (pdf_service.dart: buildPharmacyRx, the 150 × 100
-// invoice, both together) and the live Rx preview on the form.
+// The pharmacy's prints and the live Rx preview on the form.
 import { h } from '../ui.js';
 import { s } from '../i18n.js';
 import { money, hospitalName, logoUrl } from '../state.js';
@@ -7,7 +6,7 @@ import * as H from './house.js';
 import { page, printPages, printFlow, PAPER, previewOf } from './engine.js';
 import { isArabic } from '../i18n.js';
 
-/** PharmacySettings with the app's defaults. */
+/** PharmacySettings with the defaults. */
 export function rxSettings(raw = {}) {
   const flag = (k) => raw[k] ?? true;
   return {

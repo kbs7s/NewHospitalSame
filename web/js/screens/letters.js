@@ -1,4 +1,4 @@
-// Letters (letters_screens.dart): the list with its views, a new outgoing
+// Letters: the list with its views, a new outgoing
 // letter with the live A4 preview, registering an incoming letter, and one
 // letter with its scans, versions and history.
 import { api } from '../api.js';

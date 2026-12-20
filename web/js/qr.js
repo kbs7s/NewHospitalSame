@@ -1,5 +1,5 @@
 // A small QR code maker (byte mode, error correction M, versions 1–15):
-// the letters' check code, as the app's barcode package draws it.
+// the letters' check code.
 // Follows the QR standard (ISO/IEC 18004).
 
 // [ec codewords per block, [blocks, data codewords], [blocks, data codewords]?] for level M.

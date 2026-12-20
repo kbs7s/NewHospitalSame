@@ -1,9 +1,8 @@
-// The hospital server's API, the same calls the app makes
-// (app/lib/services/api_service.dart).
+// The hospital server's API.
 import { store } from './store.js';
 import { errorText, isArabic } from './i18n.js';
 
-export const APP_VERSION = '1.34.0';
+export const APP_VERSION = '1.35.0';
 const TIMEOUT = 15000;
 
 export class ApiError extends Error {

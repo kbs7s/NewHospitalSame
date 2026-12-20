@@ -1,5 +1,4 @@
-// Who may do what (app/lib/models/user.dart and the permission extensions
-// in the screens). The server enforces the same rules.
+// Who may do what. The server enforces the same rules.
 import { state } from './state.js';
 
 const role = () => state.user?.role;

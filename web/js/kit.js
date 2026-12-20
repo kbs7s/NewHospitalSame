@@ -1,6 +1,5 @@
-// The department programs' pieces (dash_kit.dart ActionBar, BigButton,
-// QuickRecall, RowChip; money_widgets.dart askReason; approvals'
-// "sent for approval"), shared by pharmacy, billing, insurance, letters…
+// The department programs' pieces (action bar, big buttons, quick
+// recall, row chips, the reason dialog, "sent for approval"), shared by pharmacy, billing, insurance, letters…
 import { h, icon, button, dialog, field, toast } from './ui.js';
 import { s } from './i18n.js';
 

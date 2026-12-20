@@ -1,4 +1,4 @@
-// A department's home (app/lib/screens/department_home_screen.dart): the
+// A department's home: the
 // greeting and its numbers, the department's jobs, the day's list.
 import { api } from '../api.js';
 import { s, fmtTime } from '../i18n.js';

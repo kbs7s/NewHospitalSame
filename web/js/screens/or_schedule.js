@@ -1,4 +1,4 @@
-// The operating-room schedule (or_schedule_screen.dart): a day by theatre,
+// The operating-room schedule: a day by theatre,
 // a week as a calendar or a list, booking a surgery, starting and finishing
 // it, and the theatres (Admin).
 import { api } from '../api.js';

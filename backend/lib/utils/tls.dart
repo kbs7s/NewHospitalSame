@@ -9,9 +9,8 @@ import 'package:crypto/crypto.dart';
 /// or
 ///   --cert fullchain.pem --key privkey.pem [--cert-password …]
 ///
-/// Self-signed certificates are fine on a hospital LAN: the app shows
-/// the certificate's fingerprint once and remembers it ("pinning"), so
-/// it trusts exactly this server and nothing else.
+/// Self-signed certificates are fine on a hospital LAN once each device
+/// trusts them; the fingerprint is shown so it can be checked.
 SecurityContext buildSecurityContext({required String cert, String? key, String? password}) {
   final ctx = SecurityContext();
   final pkcs12 = cert.toLowerCase().endsWith('.pfx') || cert.toLowerCase().endsWith('.p12');
@@ -26,8 +25,8 @@ SecurityContext buildSecurityContext({required String cert, String? key, String?
   return ctx;
 }
 
-/// "AB:CD:…" SHA-256 of the certificate's DER bytes — what the app
-/// shows and pins.
+/// "AB:CD:…" SHA-256 of the certificate's DER bytes — shown so a
+/// device can check it.
 String fingerprintOf(X509Certificate cert) => sha256
     .convert(cert.der)
     .bytes

@@ -1,4 +1,4 @@
-// Missed doses (missed_doses_screen.dart): medication recorded as refused or
+// Missed doses: medication recorded as refused or
 // not given between two days, for one room or all, with its print.
 import { api } from '../api.js';
 import { s, fmtDateTime } from '../i18n.js';

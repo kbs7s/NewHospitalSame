@@ -1,4 +1,4 @@
-// Every open nursing task, by floor and room (app/lib/screens/tasks_screen.dart).
+// Every open nursing task, by floor and room.
 import { api } from '../api.js';
 import { s } from '../i18n.js';
 import { h, icon, emptyState, spinner } from '../ui.js';

@@ -1,5 +1,5 @@
 // Small building blocks shared by every screen: elements, icons, buttons,
-// toasts, dialogs. They follow the app's widgets (ui_kit, dash_kit, toast).
+// toasts, dialogs.
 import { ICONS } from './icons.js';
 import { s } from './i18n.js';
 
@@ -43,7 +43,7 @@ function append(el, children) {
   }
 }
 
-/** A Material icon from the app's own icon font. */
+/** A Material icon from the bundled icon font. */
 export function icon(name, size, color) {
   const cp = ICONS[name] ?? ICONS[name.replace(/_(rounded|outlined)$/, '')];
   const el = document.createElement('i');
@@ -67,7 +67,7 @@ export function iconButton(name, { onClick, title, size = 20, cls = '' } = {}) {
   return h(`button.icon-btn${cls ? '.' + cls : ''}`, { type: 'button', onclick: onClick, title, 'aria-label': title }, icon(name, size));
 }
 
-// ---- Toasts (widgets/toast.dart): success, info, warning, error ----
+// ---- Toasts: success, info, warning, error ----
 let toastHost;
 export function toast(message, kind = 'info', { duration, action, onAction } = {}) {
   if (!toastHost) toastHost = document.body.appendChild(h('div.toast-host'));
@@ -120,7 +120,7 @@ export function confirmDialog(title, body, { ok = s.ok, danger = false } = {}) {
   });
 }
 
-// ---- Form fields: the app's outlined text boxes with a floating label ----
+// ---- Form fields: outlined text boxes with a floating label ----
 export function field(label, { value = '', type = 'text', prefix, suffix, required, placeholder, multiline, rows = 3, readOnly, onInput, onEnter, autocomplete, list, id, dir, min, max, step } = {}) {
   const input = multiline
     ? h('textarea', { rows, placeholder: placeholder || ' ', readOnly, id, dir })
@@ -161,7 +161,7 @@ export function emptyState(ic, title, hint) {
 
 export function spinner() { return h('div.spinner-wrap', h('div.spinner')); }
 
-/** Initials for an avatar, as the app's patient cards. */
+/** Initials for an avatar, as on the patient cards. */
 export function initials(name) {
   const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
   if (!parts.length) return '?';

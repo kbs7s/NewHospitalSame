@@ -1,4 +1,4 @@
-// Changing my password (app/lib/screens/change_password_screen.dart); the
+// Changing my password; the
 // first sign-in with a given password must change it ("forced").
 import { api } from '../api.js';
 import { s } from '../i18n.js';

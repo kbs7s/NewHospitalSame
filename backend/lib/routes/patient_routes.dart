@@ -8,7 +8,6 @@ import '../models/user.dart';
 import '../utils/paging.dart';
 import '../utils/sessions.dart';
 import 'or_routes.dart' show finishSurgeryFor;
-import 'print_routes.dart' show PendingPdf, looksLikePdf, printStationStatus, maxPrintBytes;
 import '../utils/money.dart';
 import '../utils/blood.dart' show bloodGroups;
 import '../utils/edit_rules.dart';
@@ -480,15 +479,12 @@ Router patientRoutes(AppDatabase appDb) {
 
   // POST /api/patients/register
   //   { "patient": {...},
-  //     "paper": { "pdf": "<base64>", "print": true }?,
   //     "whatsapp": [ { "recipientNumber": "...", "message": "..." } ]? }
   //
   // A new registration as ONE save: the patient, their first history
-  // line, the registration paper's archive copy and print job (as
-  // Admin's Printing & PDFs switches say), and any WhatsApp log lines.
-  // If any part fails, nothing is kept, not even the PDF file.
+  // line and any WhatsApp log lines. If any part fails, nothing is kept.
   //
-  //   201 { "patient": {...}, "paper": { "archived", "jobId", "station" } | null }
+  //   201 { "patient": {...}, "paper": null }
   router.post('/register', (Request request) async {
     final user = request.context['user'] as AppUser?;
     if (user == null) return unauthorized();
@@ -502,52 +498,28 @@ Router patientRoutes(AppDatabase appDb) {
     if (problem != null) return problem;
     final cath = cathFrom(patientBody['cath']);
 
-    List<int>? pdf;
-    var wantPrint = false;
-    final paper = body['paper'];
-    if (paper is Map && paper['pdf'] is String) {
-      try {
-        pdf = base64.decode(paper['pdf'] as String);
-      } on FormatException {
-        return badRequest('paper.pdf must be base64', code: 'invalid_input');
-      }
-      if (pdf.length > maxPrintBytes) {
-        return apiError(413, 'file_too_large', 'Files must be 20 MB or smaller', {'mb': 20});
-      }
-      if (!looksLikePdf(pdf)) return badRequest('Only PDF files can be printed or saved', code: 'file_type_invalid');
-      wantPrint = paper['print'] == true;
-    }
     final whatsapp = [
       for (final w in (body['whatsapp'] as List?) ?? const [])
         if (w is Map && (w['recipientNumber'] as String?)?.isNotEmpty == true)
           (w['recipientNumber'] as String, (w['message'] as String?) ?? ''),
     ];
 
-    final stored = pdf == null
-        ? null
-        : PendingPdf.write(appDb, bytes: pdf, kind: 'registration', pid: p.pid, ref: p.pid, wantPrint: wantPrint);
-    try {
-      inTransaction(db, () {
-        insertPatient(db, p, user.username);
-        if (cath != null) saveCath(db, p.pid, cath, user.username);
-        linkInsCase(db, patientBody['insCaseNumber'], p.pid);
-        logAdminEdit(db, user, 'patient', p.pid, 'registered', pid: p.pid);
-        notifyAdmitted(p, user.username);
-        stored?.record(db, user.username);
-        for (final (number, message) in whatsapp) {
-          db.execute('INSERT INTO whatsapp_log (pid, recipient_number, message, sent_by) VALUES (?, ?, ?, ?);',
-              [p.pid, number, message, user.username]);
-        }
-      });
-    } catch (_) {
-      stored?.discard();
-      rethrow;
-    }
+    inTransaction(db, () {
+      insertPatient(db, p, user.username);
+      if (cath != null) saveCath(db, p.pid, cath, user.username);
+      linkInsCase(db, patientBody['insCaseNumber'], p.pid);
+      logAdminEdit(db, user, 'patient', p.pid, 'registered', pid: p.pid);
+      notifyAdmitted(p, user.username);
+      for (final (number, message) in whatsapp) {
+        db.execute('INSERT INTO whatsapp_log (pid, recipient_number, message, sent_by) VALUES (?, ?, ?, ?);',
+            [p.pid, number, message, user.username]);
+      }
+    });
     final rows = db.select('$patientSelect WHERE p.pid = ?;', [p.pid]);
     return Response(201,
         body: jsonEncode({
           'patient': patientJson(rows.first, user),
-          'paper': stored == null ? null : {...stored.toJson(), 'station': printStationStatus(appDb)},
+          'paper': null,
         }),
         headers: _json);
   });

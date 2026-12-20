@@ -1,4 +1,4 @@
-// The lab's rules (app/lib/models/lab.dart): departments, ranges by
+// The lab's rules: departments, ranges by
 // profile, flags, the worked-out tests, the report settings' defaults.
 import { LAB_STANDARD } from './lab_std.js';
 
@@ -147,7 +147,7 @@ export function labFlagFull(t, value, range) {
 
 export const isCritical = (f) => f === 'LL' || f === 'HH';
 
-/** LabReportSettings with the app's defaults. */
+/** LabReportSettings with the defaults. */
 export function labSettings(raw = {}) {
   const sv = (k) => raw[k] || '';
   return {

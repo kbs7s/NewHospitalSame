@@ -1,4 +1,4 @@
-// Nursing tasks, medication and vitals (app/lib/widgets/task_widgets.dart).
+// Nursing tasks, medication and vitals.
 import { api } from './api.js';
 import { s, parseServerDate, fmtDateTime, pad2 } from './i18n.js';
 import { h, icon, button, dialog, field, select, toast, confirmDialog } from './ui.js';

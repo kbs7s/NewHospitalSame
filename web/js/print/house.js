@@ -1,6 +1,4 @@
-// The prints' house style (app/lib/services/pdf_service.dart: _hs, _hHeader,
-// _hCard, _hTable, _hTotals, _hNote, _hSigns, _hSlipSigns, _hTitle and the
-// watermark), as HTML in points so the printed page matches the app's PDFs.
+// The prints' house style, as HTML in points.
 import { h } from '../ui.js';
 
 export const INK = '#0F172A';

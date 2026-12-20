@@ -1,4 +1,4 @@
-// The blood bank's pieces (blood_screens.dart): the group chip, the bag and
+// The blood bank's pieces: the group chip, the bag and
 // crossmatch and request tiles, and the dialogs (bag, discard, add bags,
 // crossmatch, issue, request, emergency release).
 import { api } from './api.js';

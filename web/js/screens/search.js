@@ -1,5 +1,4 @@
-// Search every patient by name, ID, phone or doctor (Ctrl+K)
-// (app/lib/screens/patient_search_screen.dart).
+// Search every patient by name, ID, phone or doctor (Ctrl+K).
 import { api } from '../api.js';
 import { s } from '../i18n.js';
 import { h, icon, iconButton, button, emptyState, spinner } from '../ui.js';

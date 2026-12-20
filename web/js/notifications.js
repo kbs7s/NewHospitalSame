@@ -1,5 +1,4 @@
-// Notifications (app/lib/screens/notifications_screen.dart,
-// providers/notification_provider.dart, models/app_notification.dart):
+// Notifications:
 // checked every 10 seconds, the bell's count, the panel under the bell.
 import { api } from './api.js';
 import { s, isArabic, fmtDateTime } from './i18n.js';
@@ -21,7 +20,7 @@ async function poll() {
       const added = fresh.filter((n) => !known.has(n.id));
       store.items = [...added, ...store.items].sort((a, b) => b.id - a.id).slice(0, 200);
       store.after = Math.max(store.after, ...fresh.map((n) => n.id));
-      // New ones while working show as a toast (the app's in-app banner).
+      // New ones while working show as a toast.
       if (!store.first) added.filter((n) => !n.read).slice(0, 2).forEach((n) => toast(`${title(n)} — ${body(n)}`, n.abnormal ? 'warning' : 'info'));
     }
     store.unread = j.unread ?? store.unread;
@@ -68,7 +67,7 @@ export function notificationIcon(type) {
   if (['paper_ready', 'document_issued'].includes(type)) return 'print_outlined';
   if (type === 'letter_unanswered') return 'mark_email_unread_outlined';
   if (type === 'account_locked') return 'lock_person_outlined';
-  if (['backup_failed', 'print_failed'].includes(type)) return 'error_outline_rounded';
+  if (type === 'backup_failed') return 'error_outline_rounded';
   if (type === 'shift_left_open') return 'point_of_sale_outlined';
   if (type.startsWith('rad_')) return 'medical_information_outlined';
   if (type.startsWith('blood_')) return 'bloodtype_outlined';
@@ -114,7 +113,6 @@ export function body(n) {
     case 'document_issued': return t(`${P('number')} for ${name}.`, `${P('number')} لـ ${name}.`);
     case 'account_locked': return t(`${P('username')}: too many wrong passwords.`, `${P('username')}: محاولات دخول خاطئة كثيرة.`);
     case 'backup_failed': return P('error');
-    case 'print_failed': return `${P('kind')}: ${P('error')}`;
     case 'rad_order': return `${p.urgent === true ? `${s.urgent} · ` : ''}${name}: ${P('exams')}`;
     case 'rad_result': return `${name}: ${P('exam')}${abnormal(n) ? ` · ${s.abnormalLabel}` : ''}`;
     case 'rad_cancelled': return `${name}: ${P('exam')} — ${P('reason')}`;
@@ -138,7 +136,7 @@ export function openNotification(n, openScreen) {
     discharge_override: n.pid ? ['patient-account', { pid: n.pid }] : null,
     lab_order: ['lab'], rad_order: ['rad-orders'], blood_request: ['blood'], blood_low: ['blood'], blood_temp: ['blood'], blood_check_due: ['blood'],
     shift_left_open: ['my-shift'], letter_unanswered: ['letters'], document_issued: ['letters'], account_locked: ['admin-users'],
-    backup_failed: ['admin-backup'], print_failed: ['admin-printing'],
+    backup_failed: ['admin-backup'],
   };
   let target = map[n.type] || null;
   if (n.type === 'change_decided') target = invoice != null ? ['invoice', { id: invoice }] : ['approvals'];
@@ -184,7 +182,7 @@ export function showPanel(anchor, openScreen) {
   document.body.append(back);
 }
 
-/** The full list (NotificationsScreen). */
+/** The full list. */
 export function renderPage(el, ctx) {
   const list = h('div.narrow-page');
   el.append(h('div.sheet-head', h('button.icon-btn', { type: 'button', onclick: () => ctx.close() }, icon('arrow_back_rounded')), h('h1', s.notifications),

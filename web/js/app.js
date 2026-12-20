@@ -11,6 +11,7 @@ import { store } from './store.js';
 import { startNotifications, stopNotifications, unreadCount, onNotifications, showPanel } from './notifications.js';
 import { resetPatients } from './patients_store.js';
 import { openCommandPalette } from './command_palette.js';
+import { startErrorReports } from './error_report.js';
 
 const root = document.getElementById('app');
 const tr = (en, ar) => (isArabic() ? ar : en);
@@ -47,6 +48,7 @@ async function secureHint() {
 }
 
 async function boot() {
+  startErrorReports();
   initLanguage();
   applyTheme();
   secureHint();

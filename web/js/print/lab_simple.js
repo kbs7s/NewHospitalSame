@@ -1,4 +1,4 @@
-// A patient's lab results on A4 (pdf_service.dart buildLabReportDocument)
+// A patient's lab results on A4
 // and one imaging report (buildRadiologyReportDocument).
 import { h } from '../ui.js';
 import { s, isArabic, fmtDateTime } from '../i18n.js';

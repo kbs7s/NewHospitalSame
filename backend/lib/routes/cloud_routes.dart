@@ -22,7 +22,7 @@ const _json = {'content-type': 'application/json'};
 ///
 /// Everyone (`/api/push`):
 ///   GET    /config                 the public Firebase web config (or enabled: false)
-///   POST   /register               { token, platform: web|android|ios, lang: ar|en }
+///   POST   /register               { token, platform: web, lang: ar|en }
 ///   POST   /unregister             { token }
 Router cloudRoutes(CloudService cloud) {
   final router = Router();
@@ -134,7 +134,7 @@ Router cloudRoutes(CloudService cloud) {
     if (token.length < 20 || token.length > 4096 || !RegExp(r'^[A-Za-z0-9_:\-.]+$').hasMatch(token)) {
       return badRequest('Not a device token', code: 'invalid_input');
     }
-    if (!const {'web', 'android', 'ios'}.contains(platform)) return badRequest('Unknown platform', code: 'invalid_input');
+    if (platform != 'web') return badRequest('Unknown platform', code: 'invalid_input');
     cloud.registerDevice(u.id, token, platform, lang);
     sec.audit(r, 'PUSH_DEVICE_ADDED', detail: {'platform': platform});
     return ok({'ok': true});

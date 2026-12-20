@@ -94,22 +94,6 @@ bool _insMoneyChanged(Object? before, Object? after) =>
 bool _insCancelChanged(Object? before, Object? after) =>
     (before is Map && before['status'] == insCancelled) != (after is Map && after['status'] == insCancelled);
 
-/// True for an app before 1.17.0: those send no `X-App-Version` and
-/// can't read a 202 "waiting for Admin" answer.
-bool olderApp(Request request) {
-  final v = request.headers['x-app-version'];
-  if (v == null) return true;
-  final parts = [for (final p in v.split('+').first.split('.')) int.tryParse(p) ?? 0];
-  while (parts.length < 3) {
-    parts.add(0);
-  }
-  return parts[0] < 1 || (parts[0] == 1 && parts[1] < 17);
-}
-
-/// What an older app is told (in both languages: it shows the server's
-/// text for a code it doesn't know).
-Response _olderAppAnswer(String code, String english, String arabic) => apiError(409, code, '$arabic / $english');
-
 const _json = {'content-type': 'application/json'};
 int _savepointSeq = 0;
 
@@ -372,12 +356,7 @@ Middleware approvalGate(Database db) {
       final target = rule.target(match, bodyMap);
       if (target != null) {
         final busy = changePendingError(db, target);
-        if (busy != null) {
-          return olderApp(request)
-              ? _olderAppAnswer('change_pending', 'A change of this is already waiting for Admin\'s approval.',
-                  'يوجد تعديل على هذا بانتظار موافقة المدير.')
-              : busy;
-        }
+        if (busy != null) return busy;
       }
       final before = changeSnapshot(db, rule.kind, target);
 
@@ -424,10 +403,6 @@ Middleware approvalGate(Database db) {
         });
         return r;
       });
-      if (olderApp(request)) {
-        return _olderAppAnswer('approval_sent', 'Sent to Admin for approval — it takes effect when Admin approves.',
-            'أُرسل التعديل إلى المدير للموافقة — يُطبَّق عند موافقته.');
-      }
       return Response(202, body: jsonEncode({'approvalPending': true, 'change': changeJson(row)}), headers: _json);
     };
   };

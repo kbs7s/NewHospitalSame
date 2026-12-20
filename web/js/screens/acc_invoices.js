@@ -1,4 +1,4 @@
-// Accounts → Invoices (acc_invoices_screen.dart): every hospital invoice,
+// Accounts → Invoices: every hospital invoice,
 // read only, with filters, totals, CSV and print.
 import { api } from '../api.js';
 import { s, fmtDate } from '../i18n.js';

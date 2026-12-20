@@ -1,4 +1,4 @@
-// A patient's record (app/lib/screens/patient_detail_screen.dart): who and
+// A patient's record: who and
 // the current state, the role's actions, the day's work (tasks, lab,
 // imaging, blood, documents, money, insurance), personal and medical
 // details, the timeline with the movement history, the consents.

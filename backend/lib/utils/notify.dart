@@ -65,7 +65,6 @@ const notifyTypes = [
   // 1.30.0: lockdown, break-glass, a broken audit chain.
   NotifyType('security_alert', ['Admin']),
   NotifyType('backup_failed', ['Admin']),
-  NotifyType('print_failed', ['Admin']),
 ];
 
 NotifyType? notifyType(String type) {

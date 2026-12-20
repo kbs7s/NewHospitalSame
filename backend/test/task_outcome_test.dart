@@ -53,7 +53,7 @@ void main() {
     }
   });
 
-  test('older apps (no body) and other task types keep a plain Done', () async {
+  test('no body, and other task types, keep a plain Done', () async {
     final med = await addTask('medication');
     final r = await s.call('POST', '/api/tasks/${med['id']}/done', token: nurse);
     expect(r.statusCode, 200);

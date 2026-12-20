@@ -1,6 +1,5 @@
-// Money reports (MoneyReportsScreen): daily cash, income, aging, insurers,
-// adjustments, each as tables with CSV and print; and the billing settings
-// (BillingSettingsScreen).
+// Money reports: daily cash, income, aging, insurers,
+// adjustments, each as tables with CSV and print; and the billing settings.
 import { api } from '../api.js';
 import { s, fmtDateTime } from '../i18n.js';
 import { h, put, icon, iconButton, button, toast, spinner } from '../ui.js';

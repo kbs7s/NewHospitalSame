@@ -1,4 +1,4 @@
-// Letter settings (letter_admin_screens.dart): the letterhead, logo, header
+// Letter settings: the letterhead, logo, header
 // and stamp pictures, signature, slogan or footer picture, print choices and
 // the next number; and the two imports (the Access export, the HTML program).
 import { api } from '../api.js';

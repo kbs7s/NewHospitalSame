@@ -1,5 +1,4 @@
-// Each role's departments and their pages — the app's _groupsFor()
-// (app/lib/screens/dashboard_screen.dart), page for page.
+// Each role's departments and their pages.
 import { s, isArabic } from './i18n.js';
 
 const tab = (title, label, ic, selectedIcon, screen, opts = {}) => ({ title, label, icon: ic, selectedIcon, screen, ...opts });

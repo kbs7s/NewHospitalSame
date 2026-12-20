@@ -16,8 +16,7 @@ class Paging {
   final int offset;
   const Paging(this.limit, this.offset);
 
-  /// [defaultLimit] is what an app that sends no `limit` gets (the old
-  /// cap, so older apps see what they saw before); [maxLimit] stops one
+  /// [defaultLimit] is what a request with no `limit` gets; [maxLimit] stops one
   /// request from asking for everything at once.
   static Paging of(Request request, {required int defaultLimit, int maxLimit = 500}) {
     final q = request.url.queryParameters;

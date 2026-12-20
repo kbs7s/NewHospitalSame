@@ -1,4 +1,4 @@
-// Letters (letter_templates.dart, letter_layout.dart, letters_screens.dart):
+// Letters:
 // the letter types and their fields, the ready Arabic texts, the sick leave
 // table, how a letter is laid out on paper, the tile and the pickers.
 import { api } from './api.js';

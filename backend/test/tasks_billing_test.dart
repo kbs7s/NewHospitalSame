@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:shelf/shelf.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
+import 'idem.dart';
 
 import 'package:hospital_backend/app.dart';
 import 'package:hospital_backend/db.dart';
@@ -21,6 +22,7 @@ void main() {
         Uri.parse('http://localhost$path'),
         headers: {
           'content-type': 'application/json',
+          ...idem(method),
           if (token != null) 'authorization': 'Bearer $token',
           'x-app-version': '1.17.0',
         },

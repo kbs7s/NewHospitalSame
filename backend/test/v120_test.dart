@@ -108,7 +108,7 @@ void main() {
     expect((c2, gone['status']), (200, 'cancelled'));
   });
 
-  test('an older app ignores the new field and still reads patients', () async {
+  test('a client that ignores the new field still reads patients', () async {
     await call('POST', '/api/charges', token: lab, body: request());
     final (c, p) = await call('GET', '/api/patients/P1', token: nurse, appVersion: '1.19.0');
     expect(c, 200);

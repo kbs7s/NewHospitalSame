@@ -1,4 +1,4 @@
-// The operating room (theatre_screens.dart): the board of who is in, the
+// The operating room: the board of who is in, the
 // patients to bring in, the closed records, one record with its team and
 // the items used, the item list with its print settings; and the A5 form.
 import { api } from '../api.js';

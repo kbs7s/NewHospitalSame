@@ -1,4 +1,4 @@
-// The blood bank's prints (pdf_service.dart): the A5 stock matrix, the A5
+// The blood bank's prints: the A5 stock matrix, the A5
 // transfusion voucher and the A4 stock report.
 import { h } from '../ui.js';
 import { s, isArabic, fmtDateTime } from '../i18n.js';

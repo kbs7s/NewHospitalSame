@@ -1,5 +1,4 @@
-// Billing's prints on the 150 × 100 mm slip (pdf_service.dart:
-// buildInvoiceDocument, buildReceiptDocument).
+// Billing's prints on the 150 × 100 mm slip.
 import { h } from '../ui.js';
 import { s, isArabic, fmtDateTime, fmtDate } from '../i18n.js';
 import { money, hospitalName, logoUrl } from '../state.js';

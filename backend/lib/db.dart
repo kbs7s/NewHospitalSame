@@ -11,7 +11,7 @@ import 'security/crypto_box.dart';
 /// replaces the hospital's old Access databases (patients / surgery / floor).
 ///
 /// This single file lives on the hospital PC that runs the backend
-/// server. All PC and phone apps on the hospital's WiFi/LAN talk to
+/// server. All browsers (PCs and phones) on the hospital's WiFi/LAN talk to
 /// that one server, so everyone always sees the same live data —
 /// which the old per-machine .accdb files could not do.
 class AppDatabase {
@@ -987,8 +987,8 @@ class AppDatabase {
         uploaded_at TEXT NOT NULL DEFAULT (datetime('now'))
       );
     ''');
-    // PRINTING — PDFs the apps send to be printed by the print station
-    // (the Windows app on the main PC) and/or kept on the server PC
+    // PRINTING — PDFs the browsers send to be printed by the print station
+    // (a browser on the main PC) and/or kept on the server PC
     // (<data>/pdfs/YYYY/MM/). See routes/print_routes.dart.
     db.execute('''
       CREATE TABLE IF NOT EXISTS pdf_archive (

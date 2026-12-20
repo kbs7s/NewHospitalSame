@@ -1,4 +1,4 @@
-// A new invoice or an edit (invoice_form_screen.dart): the price list to
+// A new invoice or an edit: the price list to
 // pick from, the lines, discount and insurance, the cash box, a live
 // preview of the slip on a wide screen, and save / print / pay / finalise.
 import { api, ApprovalPending } from '../api.js';

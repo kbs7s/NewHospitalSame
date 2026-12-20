@@ -1,4 +1,4 @@
-// Imaging (app/lib/screens/radiology_screens.dart): the order tile, ordering
+// Imaging: the order tile, ordering
 // exams, writing the report.
 import { api } from './api.js';
 import { s, isArabic, fmtDateTime } from './i18n.js';

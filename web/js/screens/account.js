@@ -1,4 +1,4 @@
-// A patient's stay account (patient_account_screen.dart): charges,
+// A patient's stay account: charges,
 // deposits and refunds, using a deposit, making the stay final, letting a
 // patient who owes leave, the clearance and the statement.
 import { api, ApprovalPending } from '../api.js';

@@ -1,5 +1,4 @@
-// The writer's home (letters_home_screen.dart) and the licences register
-// (licenses_screen.dart).
+// The writer's home and the licences register.
 import { api } from '../api.js';
 import { s } from '../i18n.js';
 import { h, put, icon, iconButton, button, dialog, toast, fab, emptyState, spinner } from '../ui.js';

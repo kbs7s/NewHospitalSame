@@ -29,8 +29,8 @@ import 'google_auth.dart';
 ///    result") and "Open PatientFlow". **No patient name, number or any
 ///    medical detail is ever sent.**
 ///
-/// Crash reports (Crashlytics) belong in the phone app; the browser
-/// version and the server already report errors to Admin → Error log.
+/// Errors of the browser version and the server are kept inside the
+/// hospital, in Admin → Error log.
 class CloudService {
   final AppDatabase appDb;
   final Security sec;
@@ -405,7 +405,6 @@ class CloudService {
         'token': token,
         'notification': {'title': title, 'body': body},
         'data': {'type': type},
-        'android': {'priority': 'high'},
         'webpush': {
           'headers': {'Urgency': 'high'},
           'notification': {'icon': '/assets/icons/Icon-192.png', 'tag': type},

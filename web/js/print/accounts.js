@@ -1,5 +1,4 @@
-// The Accounts papers (pdf_service.dart buildAccSheetDocument,
-// buildAccListDocument): always in Arabic, as the old program printed them.
+// The Accounts papers: always in Arabic, as the old program printed them.
 import { h } from '../ui.js';
 import { arabicStrings, fmtDateTime } from '../i18n.js';
 import { state, logoUrl } from '../state.js';

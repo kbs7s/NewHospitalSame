@@ -1,5 +1,4 @@
-// The patient's prints (pdf_service.dart buildDocument, buildWristband-
-// Document): the registration record (new patient, insurance or cath
+// The patient's prints: the registration record (new patient, insurance or cath
 // admission with its consents) on A4, and the 4 × 1.5 in wristband.
 import { h } from '../ui.js';
 import { s, fmtDateTime } from '../i18n.js';

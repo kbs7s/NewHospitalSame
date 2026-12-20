@@ -116,7 +116,7 @@ void main() {
     });
   });
 
-  test('the server version matches its pubspec and the app release', () {
+  test('the server version matches its pubspec and the browser version', () {
     String? versionIn(String path) {
       final pubspec = File(path);
       if (!pubspec.existsSync()) return null;
@@ -124,7 +124,7 @@ void main() {
     }
 
     expect(versionIn('pubspec.yaml'), serverVersion);
-    final app = versionIn('../app/pubspec.yaml');
-    if (app != null) expect(app, serverVersion); // app checked out alongside
+    final web = RegExp(r"APP_VERSION = '([\d.]+)'").firstMatch(File('../web/js/api.js').readAsStringSync())!.group(1);
+    expect(web, serverVersion);
   });
 }

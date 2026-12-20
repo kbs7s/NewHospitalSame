@@ -1,4 +1,4 @@
-// Health insurance (insurance_screens.dart): the home, the case form with
+// Health insurance: the home, the case form with
 // its live receipt, one case, the day's list, search, reports, the price
 // list, settings, the check, the bin, the import and the log.
 import { api, ApprovalPending } from '../api.js';

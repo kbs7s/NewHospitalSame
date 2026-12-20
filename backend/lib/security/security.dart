@@ -500,16 +500,6 @@ class Security {
     'api/money', 'api/billing', 'api/accounts', 'api/charges', 'api/pharmacy/rx', 'api/changes', 'api/insurance',
   ];
 
-  /// The browser version and apps from 1.30.0 always send a key; older
-  /// apps (which can't) keep working without one.
-  static bool sendsKeys(Request r) {
-    if (r.headers['x-app-platform'] == 'web') return true;
-    final v = r.headers['x-app-version'];
-    if (v == null) return false;
-    final p = [for (final x in v.split('+').first.split('.')) int.tryParse(x) ?? 0, 0, 0];
-    return p[0] > 1 || (p[0] == 1 && p[1] >= 30);
-  }
-
   static bool isMoneyPath(String path) => _moneyPrefixes.any((p) => path == p || path.startsWith('$p/'));
 
   /// `Idempotency-Key` on a change: the first answer is stored for a
@@ -525,7 +515,7 @@ class Security {
         final money = isMoneyPath(request.url.path);
         if (u == null) return inner(request);
         if (key == null || key.isEmpty) {
-          if (money && policy.boolOf('requireIdempotencyMoney') && sendsKeys(request)) {
+          if (money && policy.boolOf('requireIdempotencyMoney')) {
             return _json(428, {
               'error': 'This money request has no idempotency key. Reload the page and try again.',
               'code': 'idempotency_key_required'

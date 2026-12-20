@@ -146,8 +146,8 @@ Router taskRoutes(Database db) {
   });
 
   // Body (optional): { outcome?, note? } — for medication only: given,
-  // given_late, refused or not_given, plus a short note. Older apps send
-  // no body; their medication tasks are simply "done" as before.
+  // given_late, refused or not_given, plus a short note. Without a
+  // body, medication tasks are simply "done" as before.
   router.post('/<id>/done', (Request request, String id) async {
     final user = request.context['user'] as AppUser?;
     if (user == null) return unauthorized();

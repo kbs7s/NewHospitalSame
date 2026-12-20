@@ -224,7 +224,8 @@ void main() {
     expect((await s.j('POST', '/api/push/register', token: doc, body: {'token': 'short'})).$1, 400);
     final good = 'fcm-token-${'x' * 40}';
     expect((await s.j('POST', '/api/push/register', token: doc, body: {'token': good, 'platform': 'web', 'lang': 'ar'})).$1, 200);
-    expect((await s.j('POST', '/api/push/register', token: doc, body: {'token': 'dead-${'y' * 40}', 'platform': 'android', 'lang': 'en'})).$1, 200);
+    expect((await s.j('POST', '/api/push/register', token: doc, body: {'token': 'dead-${'y' * 40}', 'platform': 'web', 'lang': 'en'})).$1, 200);
+    expect((await s.j('POST', '/api/push/register', token: doc, body: {'token': 'other-${'z' * 40}', 'platform': 'android'})).$1, 400);
 
     await s.patient('P77');
     s.appDb.db.execute("UPDATE patients SET p_name = 'Zainab Secret' WHERE pid = 'P77';");

@@ -1,6 +1,5 @@
-// The app's texts that tools/gen_strings.py can't convert (bodies with
-// more than one statement), written by hand from app/lib/l10n/strings.dart.
-// `base` is the generated set, for texts built from other texts.
+// Texts whose bodies need more than one statement.
+// `base` is the main set (strings.js), for texts built from other texts.
 export function extraStrings(t, isArabic, base) {
   const pad = (n) => String(n).padStart(2, '0');
   return {
@@ -69,7 +68,6 @@ export function extraStrings(t, isArabic, base) {
           discharge_override: t('Discharge needs approval', 'خروج يحتاج موافقة'),
           account_locked: t('Account locked', 'حساب مقفل'),
           backup_failed: t('Backup failed', 'فشل النسخ الاحتياطي'),
-          print_failed: t('Print job failed', 'فشلت مهمة طباعة'),
           rad_order: t('New imaging order', 'طلب أشعة جديد'),
           rad_cancelled: t('Imaging cancelled', 'أُلغي فحص الأشعة'),
           blood_request: t('Blood requested', 'طلب دم'),

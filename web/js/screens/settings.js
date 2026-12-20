@@ -1,4 +1,4 @@
-// Settings (app/lib/screens/settings_screen.dart): language, light/dark,
+// Settings: language, light/dark,
 // the server, about. The Windows-only parts (own windows, the print
 // station) are not in the browser.
 import { s, setLanguage } from '../i18n.js';

@@ -3,8 +3,6 @@
 Hospital patient-flow system (registration, wards, theatre, lab, imaging, pharmacy, billing, insurance, blood bank, letters).
 One Windows PC runs the server. Staff open it in **Chrome or Edge** from any PC on the hospital network. Nothing is installed on those PCs.
 
-The Flutter Windows and Android apps are **not** part of this package.
-
 | Path | What it is |
 |---|---|
 | `bin\hospital_server.exe` + `lib\sqlite3.dll` | The server (API + database + hands out `web/`), with its own SQLite since 1.34.0. Built from Dart 3.13.3. |
@@ -24,6 +22,17 @@ The browser version has a new look: a split-screen sign-in, a new shell and side
 - **Lighter sign-in picture:** 876 KB → 196 KB, same size.
 - **Tested on the real server:** admin, nurse and reception, in Arabic and English, through every department and page (45 for admin), with no errors.
 - **Preview without the hospital server:** `npm install && npm start` runs `server.js`, a **demo** server with made-up data, on port 3000, as AI Studio does. It is only for previewing the design. It is not part of the server package, and it must never be used in place of `hospital_server.exe`.
+
+## Version 1.35.0: browser and server only
+
+The project is the browser version, the hospital server and the Firebase backup/alerts add-on. Everything that was there only for the old Flutter apps is gone:
+
+- **Print station removed:** the queue that sent PDFs to the Windows app on the main PC, its routes (`/api/print/jobs`, `/api/print/station/*`), the PDF archive upload, the "print station" role switch and the "print job failed" alert. The browser prints on the printer of the PC in front of it, as before. Admin → Printing keeps the two registration switches. Old rows and saved PDFs stay in the database and backups.
+- **Money requests always need an `Idempotency-Key`.** The exemption for old app versions is gone; the browser has sent the key since 1.30.0.
+- **Admin approvals always answer 202.** The special 409 text for app versions before 1.17.0 is gone.
+- **Alerts are for browsers only** (`platform: web`); Android/iOS device registration is refused.
+- **Browser errors now go to Admin → Error log** (error text, code location and page name only, at most 10 per page load). Before, only server errors were logged there.
+- The Crashlytics part and every Flutter guide were removed from the documents, and the code comments no longer point to Flutter source files.
 
 ## Version 1.34.0: the server carries its own SQLite
 
@@ -68,10 +77,10 @@ The server and all patient data stay in the hospital and work without internet. 
   - Every new encrypted backup is copied to Firebase Storage. Google gets only ciphertext; the key stays with you.
   - Copies are never overwritten and are checked by MD5. Failed copies are retried every hour and Admin is told.
   - The service account should only be allowed to add files, so ransomware on the PC cannot delete the cloud copies.
-- **Phone/browser alerts (Firebase Cloud Messaging):**
+- **Browser alerts on PCs and phones (Firebase Cloud Messaging):**
   - A general title per kind ("New lab result") and "Open PatientFlow", **never** a patient's name or details.
   - Turned on per device in My security; needs HTTPS in the browser.
-- **Crash reports:** the browser version and the server keep reporting to Admin → Error log. Crashlytics goes in the phone app (guide in FIREBASE_SETUP.md).
+- **Errors:** the browser version and the server report to Admin → Error log, inside the hospital.
 - **The Firebase SDK is served by the server itself** (`web/vendor/firebase-13.3.0`, checksum-verified), so the pages never load scripts from the internet.
 
 ## Version 1.30.0: security hardening and disaster recovery
@@ -304,7 +313,7 @@ Not included, because the server has nowhere to keep their data (it accepts only
 - Prints: the page title is escaped before it is written into the print frame.
 - "View as this role": the session token is taken out of the address bar and history. It is kept in that tab only and removed on exit or when the session expires.
 - Printing settings no longer show the Windows-only print station or the "save PDF on the server" switch. Earlier print jobs are still listed if there are any.
-- Texts that sent people to the Windows app were updated.
+- Texts that sent people to another program were updated.
 
 **Certificate and docs**
 - `make-selfsigned-cert.ps1` also saves `server.cer` (public part only) so PCs can trust the server and browsers show no warning.

@@ -49,8 +49,6 @@ const features = [
   // 1.18.0: the pharmacy.
   Feature('pharmacy', ['Pharmacist'], paths: ['api/pharmacy']),
   Feature('whatsapp', ['Reception', 'Doctor', 'Nurse'], paths: ['api/whatsapp/send']),
-  Feature('print_station', ['Reception', 'Doctor', 'ResidentDoctor', 'Nurse', 'Billing', 'Writer', 'Accountant', 'Insurance', 'Theatre', 'Pharmacist'],
-      paths: ['api/print/jobs'], methods: ['POST']),
   Feature('csv_export', ['Reception', 'Lab', 'Billing', 'Writer', 'Accountant', 'Insurance'], appOnly: true),
   Feature('insurance_whatsapp', ['Insurance'], appOnly: true),
 ];

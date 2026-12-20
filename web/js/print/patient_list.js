@@ -1,4 +1,4 @@
-// Ward prints (pdf_service.dart): the filtered patient list and the missed
+// Ward prints: the filtered patient list and the missed
 // doses report, on A4 on its side.
 import { s, fmtDateTime } from '../i18n.js';
 import { hospitalName, logoUrl } from '../state.js';

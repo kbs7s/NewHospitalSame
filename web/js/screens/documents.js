@@ -1,6 +1,6 @@
-// Patient documents (documents_screens.dart): the register, the form
+// Patient documents: the register, the form
 // (discharge summary, medical report, sick leave, referral), one document,
-// and the A4 print (pdf_service.dart buildPatientDocument).
+// and the A4 print.
 import { api } from '../api.js';
 import { s, stringsFor, fmtDate, fmtDateTime } from '../i18n.js';
 import { h, put, icon, iconButton, button, dialog, toast, emptyState, spinner, confirmDialog } from '../ui.js';

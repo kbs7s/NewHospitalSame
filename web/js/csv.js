@@ -1,4 +1,4 @@
-// CSV files for Excel (app/lib/services/csv_export_service.dart): UTF-8 with a
+// CSV files for Excel: UTF-8 with a
 // byte-order mark so Arabic opens correctly; the browser saves it in Downloads.
 // A text cell starting with = + - @ (or a tab / carriage return) would run as
 // a formula when the file is opened in Excel (for example a patient name

@@ -19,8 +19,8 @@ import 'package:shelf/shelf.dart' show Handler;
 /// Hospital Patient Flow — local network backend server.
 ///
 /// Run this on one PC on the hospital's network (a reception desk PC
-/// or a dedicated small server is fine). Every Flutter app — on
-/// other PCs and on phones connected to the same WiFi — talks to
+/// or a dedicated small server is fine). Every browser — on
+/// other PCs and on phones connected to the same WiFi — opens
 /// this one server, so everyone sees the same live patient data.
 ///
 /// Usage:
@@ -101,8 +101,8 @@ Future<void> _run(List<String> arguments) async {
   final web = WebApp.locate(explicit: webDir);
   if (web == null) {
     ServerLog.info(webDir == null
-        ? 'Browser version: no web/ folder next to the program; only the apps can connect.'
-        : 'Browser version: no index.html in $webDir; only the apps can connect.');
+        ? 'Browser version: no web/ folder next to the program; only the API is served.'
+        : 'Browser version: no index.html in $webDir; only the API is served.');
   }
 
   final handler = buildHandler(appDb, sessions, web: web);
@@ -112,8 +112,8 @@ Future<void> _run(List<String> arguments) async {
       handler, args['host'] as String, port,
       securityContext: security);
 
-  // Print the LAN addresses so you know what to type into the Flutter
-  // app's "Server address" field on each phone/PC.
+  // Print the LAN addresses so you know what to open in the browser
+  // on each phone/PC.
   ServerLog.info('Hospital Patient Flow backend running.');
   ServerLog.info('Listening on port ${server.port}${security == null ? '' : ' (HTTPS)'}.');
   if (security != null) {

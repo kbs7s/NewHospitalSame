@@ -30,7 +30,7 @@ Status:
 | # | Layer | Status | What is enforced (server side) | Test |
 |---|---|---|---|---|
 | 1 | HMAC request signing | **NOT APPLICABLE** (browser) / PARTIALLY IMPLEMENTED (integrity) | The browser cannot hold a shared secret, and the request itself forbids putting one in frontend code. Requests are authenticated per session by a 122-bit random token (stored only as a hash), protected in transit by HTTPS when `--cert` is used. Backups and stored secrets **are** HMAC-SHA256 authenticated. If machine-to-machine integrations (analyzers) are added later, signed requests should be added for them. | security_test: tokens hashed; backup tamper detection |
-| 2 | Replay protection / idempotency | **TESTED AND VERIFIED** | `Idempotency-Key` on every change from the browser. On money paths (money, billing, accounts, charges, pharmacy sales, approvals, insurance) the key is **required** for the browser and for apps from 1.30 on; older apps keep working without it. A repeated key returns the first answer and runs nothing; a reused key with other data is refused (422). Keys are kept 24 h. 2FA codes cannot be reused (last step stored). | `idempotency: a repeated or replayed money request runs once`; `TOTP … replayed code refused` |
+| 2 | Replay protection / idempotency | **TESTED AND VERIFIED** | `Idempotency-Key` on every change from the browser. On money paths (money, billing, accounts, charges, pharmacy sales, approvals, insurance) the key is **required** (since 1.35.0 for every client). A repeated key returns the first answer and runs nothing; a reused key with other data is refused (422). Keys are kept 24 h. 2FA codes cannot be reused (last step stored). | `idempotency: a repeated or replayed money request runs once`; `TOTP … replayed code refused` |
 | 3 | Secret rotation | **IMPLEMENTED** | Backup keyring with versioned keys (`k<n>-<random>`): **New backup key** in the Security Center; old keys are kept so older backups restore; export/import moves keys to a new PC. Sessions can be revoked for everyone. 2FA secrets can be re-issued per user. Not automatic on a schedule (manual by Admin). | `key rotation … export/import moves keys to a new PC` |
 | 4 | TOTP 2FA, QR, recovery codes | **TESTED AND VERIFIED** | RFC 6238 (SHA-1, 6 digits, 30 s, ±1 step). QR enrollment, confirmed by a code. Secret stored encrypted. 10 one-time recovery codes stored as SHA-256. 5 wrong codes end the sign-in; failures count toward the lockout. Admin can be **required** to use it (setting). Admin can reset it for a lost phone. | RFC 4226/6238 vectors; full sign-in flow; Admin requirement; real-browser flow |
 | 5 | Step-up authentication | **TESTED AND VERIFIED** | Password (+ 2FA code) again within 5 min (setting) for: restore, backup folder, creating/changing/deleting users, role access, disabling accounts, deleting patients, refunds, security settings, lockdown, keys, 2FA changes, signing out everyone, audit export. The browser asks and retries by itself. | `step-up: dangerous actions need the password again` |
@@ -64,7 +64,6 @@ Status:
 |---|---|---|
 | Off-site encrypted backup copies | **TESTED AND VERIFIED** (against a local fake Google; the real project is to be connected by the hospital) | Only `.db.enc` are uploaded; resumable upload, `ifGenerationMatch=0` (never overwrite), MD5 compared; hourly retry; Admin told on failure; Security Center item. Service-account key sealed with the keyring, never in DB/backups/browser; least-privilege "Storage Object Creator". |
 | Push alerts (FCM HTTP v1) | **TESTED AND VERIFIED** (fake Google) | No patient data in any message (tested with a name, number and test in the notification); dead tokens dropped; per-device opt-in; off by default; tokens unregistered at sign-out. Web push needs HTTPS. |
-| Crashlytics | **NOT APPLICABLE here** | Phone app only (its code is not in this repository); guide in FIREBASE_SETUP.md. Browser/server crashes go to the in-hospital Error log. |
 
 Risk 2 in the list below ("losing the PC") is reduced once off-site copies are on.
 
@@ -79,7 +78,7 @@ Risk 2 in the list below ("losing the PC") is reduced once off-site copies are o
 7. **Rate limits are in memory per server** and reset at restart. That is enough for one server PC.
 8. **HMAC request signing** is not used for the browser (see layer 1).
 9. ~~`sqlite3` 3.x not yet adopted~~: done in 1.34.0.
-10. **Old apps** (before 1.30) can still send money requests without an idempotency key, so they are not protected against duplicate submissions.
+10. ~~Old app versions could send money requests without an idempotency key~~: since 1.35.0 every money request needs one.
 
 ## Changed files (summary)
 

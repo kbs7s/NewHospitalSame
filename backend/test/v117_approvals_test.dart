@@ -1,5 +1,3 @@
-import 'package:hospital_backend/utils/approvals.dart' show olderApp;
-import 'package:shelf/shelf.dart';
 import 'package:test/test.dart';
 
 import 'helpers.dart';
@@ -288,32 +286,5 @@ void main() {
     // Deleting a price that isn't there asks nothing.
     final gone = await s.call('POST', '/api/insurance/catalog/delete', token: insurance, body: {'name': 'ختان'});
     expect(gone.statusCode, 200);
-  });
-
-  test('an app before 1.17.0 is told in words: its request is kept and Admin decides', () async {
-    await s.addPatient('A5');
-    final inv = await invoice('A5');
-    final r = await s.call('PUT', '/api/billing/invoices/${inv['id']}', token: billing, body: edit(150000), appVersion: null);
-    final body = await s.json(r) as Map;
-    expect([r.statusCode, body['code']], [409, 'approval_sent']);
-    expect(body['error'], allOf(contains('Admin'), contains('المدير')));
-    expect((await changes(s.admin)).single['kind'], 'invoice_edit');
-    // Asking again: told it waits, in both languages.
-    final again = await s.call('PUT', '/api/billing/invoices/${inv['id']}', token: billing, body: edit(1), appVersion: null);
-    final b2 = await s.json(again) as Map;
-    expect([again.statusCode, b2['code']], [409, 'change_pending']);
-    expect(b2['error'], contains('المدير'));
-    // A later app gets the 202.
-    final c = await ok(s.call('POST', '/api/insurance/cases', token: insurance, body: kase()), 201);
-    await ok(
-        s.call('PUT', '/api/insurance/cases/${c['number']}', token: insurance, body: kase(total: 5), appVersion: '1.18.2'),
-        202);
-  });
-
-  test('which apps count as older than 1.17.0', () {
-    bool older(String? v) =>
-        olderApp(Request('GET', Uri.parse('http://localhost/'), headers: {if (v != null) 'x-app-version': v}));
-    expect([older(null), older('1.16.0'), older('1.9.3'), older('0.20.0')], everyElement(isTrue));
-    expect([older('1.17.0'), older('1.17.0+18'), older('1.20.1'), older('2.0.0')], everyElement(isFalse));
   });
 }

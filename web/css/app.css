@@ -1,5 +1,5 @@
-/* Patient Flow — the HTML program. Every size and colour follows the app
-   (app/lib/theme/app_theme.dart "Slate & Teal" look); the colours come
+/* Patient Flow — the HTML program. Every size and colour follows the
+   "Slate & Teal" look; the colours come
    from js/palette.js as CSS variables. */
 
 @font-face { font-family: 'Cairo'; src: url('../assets/fonts/Cairo-Regular.ttf') format('truetype'); font-weight: 400; font-display: block; }
@@ -336,7 +336,7 @@ table.grid tr.click:hover td { background: var(--brand-tint); }
   .search-pill { width: auto; }
 }
 
-/* ---------------------------------------------------------- dash kit (dash_kit.dart) */
+/* ---------------------------------------------------------- dash kit */
 .summary-layout { display: flex; align-items: flex-start; min-height: 100%; }
 .summary-main { flex: 1; min-width: 0; padding: 16px 16px 24px 20px; display: flex; flex-direction: column; gap: 16px; }
 [dir="rtl"] .summary-main { padding: 16px 20px 24px 16px; }
@@ -521,7 +521,7 @@ table.grid tr.click:hover td { background: var(--brand-tint); }
 .chip.on-surgery { background: var(--surgery-tint); border-color: var(--surgery-line); color: var(--surgery); }
 @media (max-width: 1199px) { .record-page { padding: 12px; } }
 
-/* ---------------------------------------------------------- boards (patient_card.dart, responsive.dart) */
+/* ---------------------------------------------------------- boards */
 .board-page { padding: 12px 12px 48px; }
 .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(440px, calc((100% - 24px) / 3)), 1fr)); gap: 12px; align-items: start; }
 @media (max-width: 500px) { .card-grid { grid-template-columns: 1fr; } }
@@ -550,7 +550,7 @@ table.grid tr.click:hover td { background: var(--brand-tint); }
 .room-title { display: flex; align-items: center; gap: 6px; color: var(--floor); font-weight: 800; margin-bottom: 6px; }
 [dir="ltr"] .dt-cell.num { text-align: right; } [dir="rtl"] .dt-cell.num { text-align: left; }
 
-/* ---------------------------------------------------------- forms (patient_form_screen.dart) */
+/* ---------------------------------------------------------- forms */
 .form-shell { min-height: 100%; display: flex; flex-direction: column; }
 .form-body { flex: 1; display: flex; align-items: flex-start; gap: 16px; padding: 16px; max-width: 1500px; width: 100%; margin: 0 auto; }
 .form-sections { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
@@ -611,7 +611,7 @@ textarea.box { resize: vertical; }
 .type-card b { font-size: 16px; font-weight: 800; }
 .type-icon { width: 48px; height: 48px; border-radius: 14px; background: var(--brand-tint); color: var(--brand); display: flex; align-items: center; justify-content: center; }
 
-/* ---------------------------------------------------------- work home (work_home.dart) */
+/* ---------------------------------------------------------- work home */
 :root { --add: #059669; } :root[data-theme="dark"] { --add: #34D399; }
 .work-actions { padding: 16px; }
 .work-group + .work-group { margin-top: 16px; }

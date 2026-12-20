@@ -1,4 +1,4 @@
-// Accounts (accounts_screens.dart): the accountant's home, one sheet
+// Accounts: the accountant's home, one sheet
 // (operations, catheter, endoscopy, fracture materials), the lists and
 // dues, the settings, the old program's import and the log.
 import { api, ApprovalPending } from '../api.js';

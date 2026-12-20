@@ -1,5 +1,5 @@
-// The app's colours, worked out exactly as app/lib/theme/app_theme.dart
-// does (Look, BrandPreset, AppPalette.build), and set as CSS variables.
+// The program's colours, worked out from the chosen look and brand,
+// and set as CSS variables.
 
 const C = (hex) => {
   const v = parseInt(hex.replace('#', '').replace(/^0x/i, ''), 16);

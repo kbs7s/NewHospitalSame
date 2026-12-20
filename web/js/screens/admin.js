@@ -1,4 +1,4 @@
-// Admin tools (admin_hub_screen.dart) and the small Admin pages behind it:
+// Admin tools and the small Admin pages behind it:
 // users, sign-in audit, Admin corrections, notification settings, doctors,
 // the display board, imaging exams, WhatsApp recipients and log, data kept.
 import { api } from '../api.js';
@@ -19,7 +19,7 @@ export function adminPage(el, ctx, title, { maxWidth = 820, actions } = {}) {
   return body;
 }
 
-/** The app's ListTile in a card: a round tinted avatar, title, subtitle, trailing buttons. */
+/** A list row in a card: a round tinted avatar, title, subtitle, trailing buttons. */
 export function tile({ color = 'var(--brand)', lead, title, subtitle, trailing, onClick, faded }) {
   return h('div.card.list-tile', { style: { cursor: onClick ? 'pointer' : null, marginBottom: '8px' }, onclick: onClick },
     h('span.room-avatar', { style: { background: soft(color), color, fontWeight: 800 } }, typeof lead === 'string' && lead.length <= 2 ? lead : icon(lead, 22)),

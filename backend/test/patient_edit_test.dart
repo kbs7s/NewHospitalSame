@@ -96,7 +96,7 @@ void main() {
     expect(r.statusCode, 409);
   });
 
-  test('older apps that do not send updatedAt keep working', () async {
+  test('saves that do not send updatedAt keep working', () async {
     await s.addPatient('P1');
     await s.call('PUT', '/api/patients/P1', token: s.admin, body: {'pName': 'A'});
     final r = await s.call('PUT', '/api/patients/P1', token: s.admin, body: {'pName': 'B', 'phone': '07'});

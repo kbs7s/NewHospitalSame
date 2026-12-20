@@ -1,5 +1,4 @@
-// The WhatsApp message about a new patient (whatsapp_send_dialog.dart,
-// whatsapp_service.dart): pick who to tell; WhatsApp opens with the text.
+// The WhatsApp message about a new patient: pick who to tell; WhatsApp opens with the text.
 import { api } from './api.js';
 import { s, isArabic } from './i18n.js';
 import { h, icon, button, dialog, toast } from './ui.js';

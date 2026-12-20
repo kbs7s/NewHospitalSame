@@ -65,7 +65,7 @@ export function applyTheme() {
   if (meta) meta.content = dark ? '#0F172A' : '#F1F5F9';
 }
 
-/** formatMoney (app/lib/utils/money.dart) */
+/** formatMoney */
 export function money(amount, arabic = isArabic()) {
   const decimals = state.branding.currencyDecimals || 0;
   const currency = state.branding.currency || 'IQD';

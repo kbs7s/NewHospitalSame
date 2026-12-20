@@ -34,7 +34,7 @@ export function render(el, ctx) {
     put(host, spinner());
     let st;
     try { st = await api.get('/api/cloud/status'); } catch (e) { put(host, h('div.empty', e.message)); return; }
-    put(host, intro(), keyBox(st), offsiteBox(st), pushBox(st), crashBox());
+    put(host, intro(), keyBox(st), offsiteBox(st), pushBox(st));
   }
 
   const intro = () => h('div.card', { style: { padding: '14px 18px', marginBottom: '14px', fontSize: '13.5px', lineHeight: 1.7, background: 'color-mix(in srgb, var(--brand) 6%, transparent)' } },
@@ -103,10 +103,6 @@ export function render(el, ctx) {
         try { const r = await api.post('/api/cloud/push/test'); toast(r.sent ? tr(`Sent to ${r.sent} device(s)`, `أُرسل إلى ${r.sent} جهاز`) : tr('None of your devices has alerts on (My security → Alerts on this device).', 'لا يوجد جهاز لك فعّل التنبيهات (أمان حسابي ← التنبيهات على هذا الجهاز).'), r.sent ? 'success' : 'warning'); } catch (e) { toast(e.message, 'error'); }
       } })));
   }
-
-  const crashBox = () => box(tr('4. Crash reports', '4. تقارير الأعطال'),
-    tr('Crashes of this browser version and of the server already go to Admin → Error log, inside the hospital. Firebase Crashlytics is for the phone app: it is added in the app\'s own code (see FIREBASE_SETUP.md). No patient data is ever put in crash reports.',
-      'أعطال نسخة المتصفح والخادم تذهب أصلاً إلى المدير ← سجل الأخطاء داخل المستشفى. Firebase Crashlytics مخصص لتطبيق الهاتف ويُضاف في كود التطبيق نفسه (انظر FIREBASE_SETUP.md). لا تُوضع بيانات المرضى في تقارير الأعطال أبداً.'));
 
   load();
   return null;

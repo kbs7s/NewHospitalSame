@@ -1,4 +1,4 @@
-// The lab's A4 report (pdf_service.dart buildLabA4Report): the header (or
+// The lab's A4 report: the header (or
 // the space of the preprinted letterhead), the patient card, a table per
 // panel with flags and the range bar, remarks, the signatures and the foot.
 // In English (as the app printed it) or, with lang 'ar', in Arabic: Arabic

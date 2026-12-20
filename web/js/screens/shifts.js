@@ -1,4 +1,4 @@
-// The cash drawer (cashier_screens.dart): my shift and closing it, the
+// The cash drawer: my shift and closing it, the
 // shifts list, one shift.
 import { api } from '../api.js';
 import { s, fmtDateTime } from '../i18n.js';

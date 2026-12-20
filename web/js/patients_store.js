@@ -1,5 +1,5 @@
 // The patients in hospital, kept in step with the server every 10 seconds
-// (app/lib/providers/patient_provider.dart: GET /api/patients/sync).
+// (GET /api/patients/sync).
 import { api } from './api.js';
 
 const store = { active: [], cursor: null, loaded: false, listeners: new Set(), timer: null };

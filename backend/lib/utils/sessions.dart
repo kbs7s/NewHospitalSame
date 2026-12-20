@@ -518,8 +518,8 @@ Response _errorResponse(Request request, Object e, StackTrace st, AppUser? user)
 /// Every error the API returns has the same shape:
 ///   { "error": "English text", "code": "machine_code", "params": {...} }
 /// The app shows its own English/Arabic text for [code] (filling in
-/// [params]); `error` stays for older app versions and for logs.
-/// Codes are listed in app/lib/l10n/server_errors.dart.
+/// [params]); `error` stays for logs.
+/// Codes are listed in web/js/server_errors.js.
 Response apiError(int status, String code, String message, [Map<String, Object?>? params]) =>
     Response(status,
         body: jsonEncode({'error': message, 'code': code, if (params != null) 'params': params}),

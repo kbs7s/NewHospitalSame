@@ -1,4 +1,4 @@
-// The pharmacy (app/lib/screens/pharmacy_screens.dart), laid out as the
+// The pharmacy, laid out as the
 // pharmacy's HTML program ("نظام الوصفات الطبية والفواتير"): the full-width
 // prescription / invoice form with its print previews, the log with its
 // totals, the drugs with their form beside the list, the patients served

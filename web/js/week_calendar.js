@@ -1,4 +1,4 @@
-// The week as a calendar (widgets/week_calendar.dart): a column per day,
+// The week as a calendar: a column per day,
 // the hours down the side, coloured blocks (overlaps share the width) and
 // a "now" line with the time on today's column.
 import { h } from './ui.js';

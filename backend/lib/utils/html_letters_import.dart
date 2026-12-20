@@ -7,7 +7,7 @@ import 'server_log.dart';
 /// browser page) kept its letters in the browser and could save a backup
 /// file: { app: 'official-letters', settings, docs: [...] }. This brings
 /// its letters in (1.13.0). Its types map to ours; its fields map to our
-/// keys (see the app's services/letter_templates.dart). Letters already
+/// keys (see web/js/letters.js). Letters already
 /// brought in (by the program's own id) are skipped. Its settings
 /// (letterhead, signature, footer…) only when Admin ticks them.
 const htmlLetterTypes = {

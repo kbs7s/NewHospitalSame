@@ -1,10 +1,10 @@
 // Printing in the browser: the page (or pages) is laid out at its real
 // paper size and handed to the browser's print window, where the printer
-// (or "Save as PDF") is chosen — as the app's print dialog does.
+// (or "Save as PDF") is chosen.
 import { h } from '../ui.js';
 import { isArabic } from '../i18n.js';
 
-/** Paper sizes in mm (the app's PdfPageFormat choices). */
+/** Paper sizes in mm. */
 export const PAPER = {
   a4: [210, 297],
   a4l: [297, 210],

@@ -1,4 +1,4 @@
-// The blood bank (BloodBankScreen): dashboard, bags, the daily check,
+// The blood bank: dashboard, bags, the daily check,
 // crossmatches, requests; and its settings, log and import pages.
 import { api } from '../api.js';
 import { s, fmtDateTime } from '../i18n.js';

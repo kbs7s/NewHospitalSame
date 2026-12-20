@@ -1,4 +1,4 @@
-// PatientStatus (app/lib/widgets/patient_status.dart) and a few patient helpers.
+// PatientStatus and a few patient helpers.
 import { s } from './i18n.js';
 import { h, icon } from './ui.js';
 

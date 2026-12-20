@@ -1,12 +1,11 @@
 # Firebase setup — PatientFlow 1.31.0
 
-The hospital server and **all patient data stay in the hospital**, and they keep working with no internet. Firebase is an add-on for three things:
+The hospital server and **all patient data stay in the hospital**, and they keep working with no internet. Firebase is an add-on for two things:
 
 | | What goes to Google | What never goes |
 |---|---|---|
 | **1. Off-site backup copies** | The backup files, **already encrypted** (`.db.enc`) with the key that stays on the server PC and the exported keyring. Google cannot read them. | Unencrypted backups, the backup key, scanned files and PDFs. |
-| **2. Phone / browser alerts** | A general title per kind ("New lab result", "Patient arrived") and "Open PatientFlow". | Patient names, numbers, results or any medical detail. |
-| **3. Crash reports** | (Phone app only.) Error type and the line of code. | Patient data. |
+| **2. Browser alerts** (on PCs and phones) | A general title per kind ("New lab result", "Patient arrived") and "Open PatientFlow". | Patient names, numbers, results or any medical detail. |
 
 If the internet or Firebase is down:
 
@@ -69,36 +68,9 @@ Open **Admin tools → Firebase**.
    - The server's own account cannot read the bucket, by design. Downloading is done by a person signed in to the console.
 3. Admin → Backups → **Restore test** first, then **Restore**.
 
-## The phone app (Flutter): push and Crashlytics
+## Errors
 
-The phone/PC app's source is **not in this repository**, so its part has to be added in the app project. The server side is ready.
-
-**Push:**
-
-1. Add the packages `firebase_core`, `firebase_messaging` and `flutterfire_cli`, then run `flutterfire configure` for the same project.
-2. After sign-in, get the device token:
-   ```dart
-   final token = await FirebaseMessaging.instance.getToken();
-   await api.post('/api/push/register', {'token': token, 'platform': Platform.isIOS ? 'ios' : 'android', 'lang': isArabic ? 'ar' : 'en'});
-   FirebaseMessaging.instance.onTokenRefresh.listen((t) => api.post('/api/push/register', {...}));
-   ```
-3. On sign-out, send `POST /api/push/unregister {token}`.
-4. The server sends `notification.title/body` plus `data.type` (e.g. `lab_result`). Use `data.type` to open the right screen when tapped.
-5. **Never** add patient details to the alert on the phone side either.
-
-**Crashlytics:**
-
-1. Add `firebase_crashlytics`. In `main()`:
-   ```dart
-   FlutterError.onError = FirebaseCrashlytics.instance.recordFlutterFatalError;
-   PlatformDispatcher.instance.onError = (e, s) { FirebaseCrashlytics.instance.recordError(e, s, fatal: true); return true; };
-   ```
-2. Do **not** call `setUserIdentifier` with a username, and do not log patient data with `log()` / `setCustomKey`.
-3. Turn off collection for debug builds.
-
-**One more thing for the app:** send the header `Idempotency-Key: <random>` with every POST/PUT/DELETE, as the browser does since 1.30.0. Apps from 1.30 on must send it for money requests.
-
-The browser version and the server already report crashes to **Admin → Error log** inside the hospital; Crashlytics does not support them.
+Errors of the browser version and the server are kept inside the hospital, in **Admin → Error log**. Nothing about errors is sent to Firebase.
 
 ## What to watch
 

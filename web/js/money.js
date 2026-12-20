@@ -1,4 +1,4 @@
-// The money desk's dialog (money_widgets.dart showCashDialog): an amount
+// The money desk's dialog: an amount
 // in IQD or USD, the method, and a note or reason.
 import { s } from './i18n.js';
 import { h, button, dialog } from './ui.js';

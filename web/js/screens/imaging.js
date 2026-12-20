@@ -1,5 +1,5 @@
-// Imaging pages (radiology_screens.dart): the worklist and the reports
-// (RadOrdersScreen), and one exam (RadOrderScreen) with its images.
+// Imaging pages: the worklist and the reports,
+// and one exam with its images.
 import { api } from '../api.js';
 import { s, fmtDateTime } from '../i18n.js';
 import { h, icon, iconButton, button, dialog, toast, emptyState, spinner } from '../ui.js';

@@ -1,4 +1,4 @@
-// Billing (app/lib/screens/invoices_screen.dart, invoice_detail_screen.dart):
+// Billing:
 // the invoices list, starting a new invoice, the invoice page with its
 // payments, receipts, cancel, reversal and the discount decision.
 import { api, ApprovalPending } from '../api.js';
@@ -38,7 +38,7 @@ export function moneyKpis() {
 export const invoiceTone = (st) => ({ paid: 'success', partial: 'warning', cancelled: 'neutral' })[st] || 'surgery';
 const balance = (inv) => inv.total - inv.paid;
 const decimals = () => state.branding.currencyDecimals || 0;
-/** parseMoney (utils/money.dart): the smallest unit, or null. */
+/** parseMoney: the smallest unit, or null. */
 export function parseMoney(input, dec = decimals()) {
   const t = String(input).trim().replace(/[,٬]/g, '');
   const m = t.match(/^(\d+)(?:\.(\d*))?$/);
@@ -255,7 +255,7 @@ function invoicePage(el, ctx) {
     } catch (e) { toast(s.actionFailed(e.message), 'error'); }
   }
 
-  // The app's snackbar action "Print receipt".
+  // The toast's action "Print receipt".
   function receiptOffer(p) {
     const bar = h('div.toast.toast-success', { style: { position: 'fixed', bottom: '24px', insetInlineStart: '50%', transform: 'translateX(-50%)', zIndex: 1000 } }, icon('check_circle_rounded', 20), h('span', s.paymentRecorded),
       h('button.btn.btn-text.btn-sm', { type: 'button', style: { color: '#5EEAD4' }, onclick: () => { bar.remove(); printReceipt(inv, p); } }, s.printReceipt));

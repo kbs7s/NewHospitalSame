@@ -1,4 +1,4 @@
-// The money desk's prints (pdf_service.dart): the cash slip for deposits
+// The money desk's prints: the cash slip for deposits
 // and refunds, the A5 clearance, the A4 shift report.
 import { h } from '../ui.js';
 import { s, isArabic, fmtDateTime } from '../i18n.js';

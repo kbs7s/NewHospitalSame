@@ -1,4 +1,4 @@
-// Health insurance (models/insurance.dart, insurance_screens.dart): numbers
+// Health insurance: numbers
 // in Arabic digits, the directorate / patient split, the WhatsApp text, the
 // case tile, the totals bar and the receipt (printed and previewed).
 import { h } from './ui.js';

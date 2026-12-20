@@ -18,7 +18,7 @@ export function renderSection(kind, slot, p, ctx) {
 }
 
 const SECTIONS = {
-  // StayAccountCard (patient_account_screen.dart)
+  // StayAccountCard
   'stay-account'(slot, p, ctx) {
     let a = null;
     const load = async () => {
@@ -36,7 +36,7 @@ const SECTIONS = {
     load();
   },
 
-  // PatientInvoicesSection (invoices_screen.dart)
+  // PatientInvoicesSection
   async invoices(slot, p, ctx) {
     const { invoiceCard, startNewInvoice } = await import('./billing.js');
     let list = null;
@@ -56,7 +56,7 @@ const SECTIONS = {
     load();
   },
 
-  // PatientBloodSection (blood_screens.dart)
+  // PatientBloodSection
   async blood(slot, p, ctx) {
     const B = await import('../blood.js');
     let b = null;
@@ -94,7 +94,7 @@ const SECTIONS = {
     load();
   },
 
-  // PatientInsuranceSection (insurance_screens.dart)
+  // PatientInsuranceSection
   async insurance(slot, p, ctx) {
     const I = await import('../insurance.js');
     let cases = null;
@@ -115,7 +115,7 @@ const SECTIONS = {
     load();
   },
 
-  // PatientDocumentsSection (documents_screens.dart)
+  // PatientDocumentsSection
   async documents(slot, p, ctx) {
     const D = await import('./documents.js');
     let docs = null;
@@ -142,7 +142,7 @@ const SECTIONS = {
     load();
   },
 
-  // PatientImagingSection (radiology_screens.dart)
+  // PatientImagingSection
   imaging(slot, p, ctx) {
     let orders = null;
     const load = async () => {
@@ -162,7 +162,7 @@ const SECTIONS = {
     load();
   },
 
-  // PatientLabSection (lab_screens.dart)
+  // PatientLabSection
   lab(slot, p) {
     let orders = null;
     const load = async () => {
@@ -188,7 +188,7 @@ const SECTIONS = {
     load();
   },
 
-  // PatientTasksSection (widgets/task_widgets.dart)
+  // PatientTasksSection
   tasks(slot, p) {
     let tasks = null;
     let error = null;
