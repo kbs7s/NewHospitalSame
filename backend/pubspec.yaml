@@ -11,7 +11,7 @@ dependencies:
   shelf_router: ^1.1.4
   sqlite3: ^3.0.0
   crypto: ^3.0.3
-  uuid: ^4.4.0
+  uuid: ^4.7.0
   args: ^2.5.0
   pointycastle: ^4.0.0
 
