@@ -1,4 +1,4 @@
-# Full-journey test — 500 patients (version 1.35.1)
+# Full-journey test — 500 patients (version 1.35.1, checks updated in 1.36.0)
 
 **Setup:** a new database, the server limited to **2 CPU cores**, and 12 staff accounts, one per role. There were 36 rooms × 4 beds, 6 doctors, the lab catalogue, services, 30 medicines, 3 operating rooms and the insurance catalogue. Each of the 500 patients went through every step their case needs:
 
@@ -36,11 +36,11 @@
 - "Back up now" made other devices' saves wait (up to 4.4 s under the burst).
 - Backup checksums ran piece by piece among the devices' requests, so under the burst a backup took up to 60 s. They now run in the background, and a 71 MB backup takes about 10 s without anyone waiting.
 
-**Seen, not changed (decisions for the hospital)**
-- A new patient shows as "In surgery" until someone presses "Finish surgery", even a medical (non-surgical) patient.
-- A room accepts more patients than it has beds; the room dialog only suggests rooms with free beds.
-- Room occupancy counts rooms in use, not beds.
-- On a phone, the nurse's patient list comes after four large summary cards.
+**Changed in 1.36.0 after this test:**
+- Medical admissions no longer show "In surgery"; a 15th check now covers this.
+- A full or unknown room asks before assigning.
+- Occupancy is counted by beds.
+- The nurse's phone screen was tidied.
 
 **Running it again:** `node backend/tool/journey500.mjs http://localhost:PORT 500`. Use it **only** with a new, empty test database. It refuses to run on a server whose admin password has been changed.
 

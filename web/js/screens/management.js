@@ -144,7 +144,9 @@ export function render(el, ctx) {
     const now = data.now;
     const tiles = h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '12px', marginBottom: '16px' } },
       tile(tr('Patients in hospital now', 'المرضى في المستشفى الآن'), fmtInt(now.inHospital), now.waitingForRoom ? tr(`${now.waitingForRoom} waiting for a room`, `${now.waitingForRoom} بانتظار غرفة`) : null),
-      tile(tr('Rooms in use', 'الغرف المشغولة'), now.occupancyPct == null ? '—' : `${now.occupancyPct}%`, tr(`${now.roomsUsed} of ${now.rooms} rooms`, `${now.roomsUsed} من ${now.rooms} غرفة`)),
+      tile(tr('Bed occupancy', 'إشغال الأسرّة'), now.occupancyPct == null ? '—' : `${now.occupancyPct}%`,
+        tr(`${now.bedsUsed} of ${now.beds} beds · ${now.roomsUsed} of ${now.rooms} rooms`, `${now.bedsUsed} من ${now.beds} سرير · ${now.roomsUsed} من ${now.rooms} غرفة`)
+        + (now.overBeds ? tr(` · ${now.overBeds} over the beds`, ` · ${now.overBeds} زيادة على الأسرّة`) : '')),
       tile(tr('Still owed (all invoices)', 'المبالغ غير المسددة'), money(now.outstanding)),
       tile(tr(`Invoiced in ${monthName(cur.month, true)}`, `المفوتر في ${monthName(cur.month, true)}`), money(cur.invoiced), delta('invoiced')),
       tile(tr(`Collected in ${monthName(cur.month, true)}`, `المحصّل في ${monthName(cur.month, true)}`), money(cur.collected), delta('collected')),

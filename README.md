@@ -23,6 +23,15 @@ The browser version has a new look: a split-screen sign-in, a new shell and side
 - **Tested on the real server:** admin, nurse and reception, in Arabic and English, through every department and page (45 for admin), with no errors.
 - **Preview without the hospital server:** `npm install && npm start` runs `server.js`, a **demo** server with made-up data, on port 3000, as AI Studio does. It is only for previewing the design. It is not part of the server package, and it must never be used in place of `hospital_server.exe`.
 
+## Version 1.36.0: medical admissions, full rooms, bed occupancy
+
+The four points the 500-patient test raised:
+
+- **Medical admission (no operation):** a new switch on the registration form, under Medical details. The patient goes straight to waiting for a room instead of showing "In surgery" on the Surgery board. "Surgery type" becomes "Diagnosis", the anaesthesia doctor field is hidden, and no operation consent forms are made. Without the switch, registration works as before. Catheterization and edits are not affected.
+- **Full room warning:** choosing a room that already has as many patients as beds, or a room that is not in the rooms list, now asks "Assign anyway?". Staff can still go ahead, e.g. with an extra bed in an emergency.
+- **Bed occupancy:** the management dashboard counts beds, not rooms: "24 of 144 beds · 6 of 36 rooms", plus how many patients are over the beds.
+- **Nurse on a phone:** the four counts are small tiles, so the patient list starts on the first screen. The search button is an icon on phones, so the page title fits.
+
 ## Version 1.35.1: 500-patient full-journey test
 
 Every department was run through a full patient journey for 500 patients on a mini-PC limit (2 CPU cores). The journeys covered registration, rooms, rounds, lab, X-ray, theatre, pharmacy, insurance, invoices, deposits, refunds with Admin approval, and discharge. There were 0 server errors and all 14 checks passed: every account adds up, no discharged patient owes money, and the audit chain is intact. See **LOAD_TEST.md**. Fixed:

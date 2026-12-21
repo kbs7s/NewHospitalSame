@@ -43,6 +43,8 @@ void main() {
     expect(d['now'], containsPair('inHospital', 2));
     expect(d['now'], containsPair('rooms', 4));
     expect(d['now'], containsPair('roomsUsed', 1));
+    expect(d['now'], containsPair('beds', 4));
+    expect(d['now'], containsPair('bedsUsed', 1));
     expect(d['now'], containsPair('occupancyPct', 25));
     expect(d['now'], containsPair('outstanding', 30000));
   });

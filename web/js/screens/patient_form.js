@@ -76,7 +76,7 @@ export async function render(el, ctx) {
   const f = {
     pid: existing?.pid || String(Date.now()),
     name: '', age: '', sex: 'M', phone: '', mom: '', location: '', work: '', doctor: '', anest: '', surg: '', nurse: '', notes: '', condition: '',
-    type: 'Regular', alerts: new Set(), health: '', insCase: null,
+    type: 'Regular', alerts: new Set(), health: '', insCase: null, noSurgery: false,
     cath: { procedure: null, allergy: false, cardiologist: '', referrer: '', weight: '', creatinine: '', notes: '' },
   };
   let base = null;
@@ -126,7 +126,10 @@ export async function render(el, ctx) {
 
   const step = () => (!f.name.trim() ? 0 : (!f.doctor.trim() && !f.surg.trim()) ? 1 : !f.condition.trim() ? 2 : 3);
   const isCath = () => f.type === 'Catheterization';
+  const isMedical = () => f.noSurgery && !editing && !isCath();
   const consentTexts = () => {
+    // Both consent texts are about an operation; a medical admission has none.
+    if (isMedical()) return { surgery: null, family: null };
     const date = base?.dt || today;
     const surgery = isCath()
       ? cathConsent({ patientName: f.name, procedure: f.cath.procedure ? AR.cathProcedureLabel(f.cath.procedure) : null, cardiologist: f.cath.cardiologist.trim() ? f.cath.cardiologist : f.doctor, date })
@@ -158,9 +161,9 @@ export async function render(el, ctx) {
         h('span', { style: { color: i === cur ? 'var(--text)' : 'var(--text-muted)', fontWeight: i === cur ? 800 : 600 } }, label)),
     ]).filter(Boolean));
     const c = consentTexts();
-    liveConsents.replaceChildren(
+    liveConsents.replaceChildren(...isMedical() ? [h('div.muted', s.noConsentMedical)] : [
       consentPreview(isCath() ? s.cathConsentTitle : s.surgeryConsentTitle, c.surgery),
-      consentPreview(s.familyConsentTitle, c.family));
+      consentPreview(s.familyConsentTitle, c.family)]);
     const lines = [
       [f.age.trim() ? s.ageYears(f.age.trim()) : null, s.sexLabel(f.sex)].filter(Boolean).join(' · '),
       f.doctor.trim() ? s.drName(f.doctor.trim()) : null,
@@ -280,8 +283,16 @@ export async function render(el, ctx) {
       title: s.medicalDetails, icon: 'medical_services_outlined',
       children: [
         labeled(s.doctor, box('doctor', { locked: infoLocked, list: 'dl-surgeon' }), { locked: infoLocked }),
-        labeled(s.anesthesiaDoctor, box('anest', { locked: clinicalLocked, list: 'dl-anest' }), { locked: clinicalLocked }),
-        labeled(s.surgeryType, box('surg', { locked: clinicalLocked, list: 'dl-surg' }), { locked: clinicalLocked }),
+        isMedical() ? null : labeled(s.anesthesiaDoctor, box('anest', { locked: clinicalLocked, list: 'dl-anest' }), { locked: clinicalLocked }),
+        // 1.36.0: a medical patient (no operation) goes straight to waiting
+        // for a room, not to the Surgery board as "In surgery".
+        editing || isCath() ? null : h('label.switch-row', h('span', h('b', s.medicalAdmission), h('div.muted', { style: { fontSize: '12px' } }, s.medicalAdmissionHint)), (() => {
+          const sw = h('input', { type: 'checkbox' });
+          sw.checked = f.noSurgery;
+          sw.onchange = () => { f.noSurgery = sw.checked; draw(); };
+          return h('span.switch', sw, h('span.switch-track'));
+        })()),
+        labeled(isMedical() ? s.diagnosis : s.surgeryType, box('surg', { locked: clinicalLocked, list: 'dl-surg' }), { locked: clinicalLocked }),
         labeled(s.patientConditionForConsent, box('condition', { locked: clinicalLocked, placeholder: s.patientConditionHint }), { locked: clinicalLocked }),
         labeled(s.notes, box('notes', { locked: infoLocked, multiline: true, rows: 3 }), { locked: infoLocked }),
       ],
@@ -336,7 +347,7 @@ export async function render(el, ctx) {
       enteredByUser: base?.enteredByUser ?? null, timeIn: base?.timeIn ?? null, timeInSurgery: base?.timeInSurgery ?? null,
       timeOutSurgery: base?.timeOutSurgery ?? null, timeOut: base?.timeOut ?? null,
       nurseName: f.nurse.trim(), roomNumber: base?.roomNumber ?? null, floor: base?.floor ?? null, notes: f.notes.trim(),
-      hidden: base?.hidden ?? false, type: f.type, stage: base?.stage || 'active', inSurgery: base?.inSurgery ?? true,
+      hidden: base?.hidden ?? false, type: f.type, stage: base?.stage || 'active', inSurgery: base?.inSurgery ?? !isMedical(),
       floorEntryTime: base?.floorEntryTime ?? null,
       consentSurgeryText: c.surgery, consentFamilyText: c.family, conditionDescription: f.condition.trim(),
       alerts: [...f.alerts].join(','), discharged: base?.discharged ?? false, updatedAt: base?.updatedAt ?? null,

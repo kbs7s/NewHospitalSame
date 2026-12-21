@@ -65,7 +65,9 @@ export async function assignRoom(p) {
   };
   room.input.addEventListener('input', sync);
   floor.input.addEventListener('input', sync);
+  let roomList = null;
   api.get('/api/rooms').then((rooms) => {
+    roomList = rooms;
     const free = rooms.filter((r) => r.available > 0 || (r.roomNumber === p.roomNumber && r.floor === p.floor));
     chips.replaceChildren(free.length ? h('div',
       h('div.filter-title', s.roomsWithFreeBeds),
@@ -82,5 +84,14 @@ export async function assignRoom(p) {
     onOpen: sync,
   });
   if (!result) return false;
+  // 1.36.0: a warning (not a block) for a full or unknown room; staff
+  // can still go ahead, e.g. an extra bed in an emergency.
+  const [rn, fl] = result;
+  const moving = rn !== (p.roomNumber || '') || fl !== (p.floor || '');
+  if (moving && rn && Array.isArray(roomList) && roomList.length) {
+    const match = roomList.find((r) => r.roomNumber === rn && (!fl || r.floor === fl));
+    const warn = !match ? s.roomUnknownBody(rn) : match.available <= 0 ? s.roomFullBody(rn, match.occupied, match.bedCount) : null;
+    if (warn && !(await askDialog({ ic: 'warning_amber_rounded', tone: 'surgery', title: match ? s.roomFullQ : s.roomUnknownQ, body: warn, ok: s.assignAnyway }))) return false;
+  }
   try { await api.post(`/api/patients/${p.pid}/assign-floor`, { roomNumber: result[0], floor: result[1] }); return true; } catch (e) { fail(e); return false; }
 }

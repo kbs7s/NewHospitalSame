@@ -105,7 +105,7 @@ async function journey(i, ctx) {
 
   // 1. Reception registers (the browser's one-save registration, with the WhatsApp log line).
   const reg = await call('POST', '/api/patients/register', {
-    patient: { pid, pName: pat.name, pAge: String(1 + (i % 85)), pSex: i % 2 ? 'M' : 'F', doctorName: doctor, surgType: surgical ? OPS[i % OPS.length] : 'التهاب رئوي', phone: `0770${String(1000000 + i)}`, address: 'بعقوبة', alerts: i % 17 === 0 ? 'Allergy: penicillin' : '' },
+    patient: { pid, pName: pat.name, pAge: String(1 + (i % 85)), pSex: i % 2 ? 'M' : 'F', doctorName: doctor, surgType: surgical ? OPS[i % OPS.length] : 'التهاب رئوي', inSurgery: surgical, phone: `0770${String(1000000 + i)}`, address: 'بعقوبة', alerts: i % 17 === 0 ? 'Allergy: penicillin' : '' },
     whatsapp: i % 3 === 0 ? [{ recipientNumber: '07700000000', message: `مريض جديد ${pid}` }] : [],
   }, tok.recep);
   if (reg.s !== 201) return;
@@ -266,6 +266,10 @@ for (const p of reg.slice(0, 60)) { const r = items((await call('GET', `/api/pat
 check('search finds patients by file number (60 sampled)', foundByName === 60, `${foundByName}/60`);
 const dash = (await call('GET', '/api/dashboard/summary', null, tok.admin)).j;
 console.log('dashboard summary:', JSON.stringify(dash).slice(0, 400));
+// 1.36.0: medical patients are registered as medical, so only surgical
+// patients still in hospital whose surgery is not finished show "In surgery".
+const medInSurgery = syncList.filter((x) => x.inSurgery && !L.patients.find((p) => p.pid === x.pid)?.surgical).length;
+check('no medical patient shows "In surgery"', medInSurgery === 0, `${medInSurgery} medical patients in surgery`);
 const hs = (await call('GET', '/api/home-stats', null, tok.admin)).j;
 console.log('home-stats:', JSON.stringify(hs).slice(0, 400));
 const mg = (await call('GET', '/api/reports/management?months=1', null, tok.admin)).j;

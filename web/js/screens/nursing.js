@@ -199,7 +199,7 @@ export function render(el, ctx) {
         h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
           floors.length > 1 ? h('div.select-wrap', { style: { width: '170px' } }, floorSel, icon('expand_more', 20)) : null,
           h('label.check-row', { style: { border: 0, padding: 0, fontSize: '13px' } }, compactCb, h('span', tr('Compact', 'جدول مضغوط'))))),
-      h('div.rx-stats',
+      h('div.rx-stats.nurse-stats',
         kpi(tr('Patients in hospital', 'المرضى المتواجدون حالياً'), shownPatients.length, '#0F766E', 'local_hospital_outlined', () => { view = 'patients'; pFilter = 'all'; draw(); }),
         kpi(tr('Late treatments and tasks', 'علاجات ومهام متأخرة'), lateN, '#DC2626', 'alarm_rounded', () => { view = 'tasks'; tFilter = 'late'; draw(); }),
         kpi(tr('Due now (within the hour)', 'مستحقة الآن (خلال ساعة)'), soonN, '#D97706', 'schedule_rounded', () => { view = 'tasks'; tFilter = 'all'; draw(); }),

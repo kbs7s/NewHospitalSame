@@ -77,6 +77,21 @@ Router managementRoutes(Database db) {
     final rooms = one('SELECT COUNT(*) FROM rooms;');
     final inHospital = one('SELECT COUNT(*) FROM patients WHERE hidden = 0 AND discharged = 0;');
     final roomsUsed = one("SELECT COUNT(DISTINCT room_number) FROM patients WHERE hidden = 0 AND discharged = 0 AND COALESCE(room_number, '') != '';");
+    // 1.36.0: occupancy by beds. Each active room counts up to its beds;
+    // patients beyond that are reported as overBeds (extra beds).
+    final bedRows = db.select('''
+      SELECT r.bed_count AS beds,
+        (SELECT COUNT(*) FROM patients p WHERE p.hidden = 0 AND p.discharged = 0
+           AND p.room_number = r.room_number
+           AND (COALESCE(p.floor, '') = '' OR p.floor = r.floor)) AS used
+      FROM rooms r WHERE r.active = 1;''');
+    var beds = 0, bedsUsed = 0, overBeds = 0;
+    for (final r in bedRows) {
+      final b = (r['beds'] as num?)?.toInt() ?? 0, u = (r['used'] as num?)?.toInt() ?? 0;
+      beds += b;
+      bedsUsed += u < b ? u : b;
+      if (u > b) overBeds += u - b;
+    }
     final outstanding = one("SELECT COALESCE(SUM(total - paid), 0) FROM invoices WHERE status != 'cancelled' AND is_open = 0 AND total > paid;");
     final noRoom = one("SELECT COUNT(*) FROM patients WHERE hidden = 0 AND discharged = 0 AND COALESCE(room_number, '') = '';");
 
@@ -92,7 +107,10 @@ Router managementRoutes(Database db) {
             'waitingForRoom': noRoom,
             'rooms': rooms,
             'roomsUsed': roomsUsed,
-            'occupancyPct': rooms == 0 ? null : (roomsUsed * 100 / rooms).round(),
+            'beds': beds,
+            'bedsUsed': bedsUsed,
+            'overBeds': overBeds,
+            'occupancyPct': beds == 0 ? null : (bedsUsed * 100 / beds).round(),
             'outstanding': outstanding,
           },
         }),

@@ -193,6 +193,9 @@ void linkInsCase(Database db, Object? number, String pid) {
 const activePatientWhere = 'p.hidden = 0 AND p.discharged = 0';
 
 /// Saves a new patient and their first history line ("Registered").
+/// 1.36.0: a medical admission (`inSurgery: false`) goes straight to
+/// waiting for a room instead of the Surgery board; when it is left
+/// out, the patient starts on the Surgery board as before.
 /// Run inside the caller's transaction, so both are saved or neither.
 void insertPatient(Database db, Patient p, String username) {
   db.execute('''
@@ -211,7 +214,7 @@ void insertPatient(Database db, Patient p, String username) {
     username, p.state, DateTime.now().toIso8601String(),
     p.timeInSurgery, p.timeOutSurgery, p.timeOut, p.pWork, p.summary1,
     p.summary2, p.nurseName, p.roomNumber, p.floor, p.notes,
-    p.hidden ? 1 : 0, p.type, p.stage, 1, p.floorEntryTime,
+    p.hidden ? 1 : 0, p.type, p.stage, p.inSurgery ? 1 : 0, p.floorEntryTime,
     p.consentSurgeryText, p.consentFamilyText, p.conditionDescription, p.alerts,
   ]);
   db.execute(

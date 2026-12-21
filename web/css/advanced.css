@@ -2322,6 +2322,17 @@ table.grid tr.click:hover td, .data-table tr.click:hover td {
   .band-crumb-dept, .band-crumb-sep { display: none; }
   .req-row { grid-template-columns: minmax(0, 1.8fr) auto auto; }
   .req-row > :nth-child(2) { display: none; }
+  /* 1.36.0: on a phone the search is an icon, so the page title fits. */
+  .search-pill { padding: 0; width: 36px; justify-content: center; }
+  .search-pill .kbd { display: none; }
+  /* 1.36.0: the nurse's four counts as small tiles, so the patient
+     list starts on the first screen. */
+  .nurse-stats { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px !important; }
+  .nurse-stats .nurse-kpi { padding: 8px 10px; border-radius: 12px; }
+  .nurse-stats .nurse-kpi > div { flex-direction: row; align-items: baseline; gap: 8px; }
+  .nurse-stats .nurse-kpi b { font-size: 20px; }
+  .nurse-stats .nurse-kpi .muted { font-size: 11.5px; line-height: 1.25; }
+  .nurse-stats .money-stat-icon { display: none; }
 }
 
 
