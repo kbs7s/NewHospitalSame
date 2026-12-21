@@ -376,7 +376,10 @@ Router patientRoutes(AppDatabase appDb) {
     };
     final filter = where.join(' AND ');
     final total = db.select('SELECT COUNT(*) AS n FROM patients p WHERE $filter;', args).first['n'] as int;
-    final rows = db.select('$patientSelect WHERE $filter ORDER BY $order ${page.sql};', [...args, ...page.args]);
+    // An exact file number or phone comes first ("12" before "120", "312").
+    final exact = text.isEmpty ? '' : '(p.pid = ? OR p.phone = ?) DESC, ';
+    final rows = db.select('$patientSelect WHERE $filter ORDER BY $exact$order ${page.sql};',
+        [...args, if (text.isNotEmpty) ...[text, text], ...page.args]);
     return page.respond([for (final r in rows) patientJson(r, user)], total);
   });
 

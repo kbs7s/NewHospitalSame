@@ -17,7 +17,7 @@ const _json = {'content-type': 'application/json'};
 /// average stay of those discharged, money invoiced (closed, not
 /// cancelled invoices — as the income report) and collected (payments +
 /// deposits − refunds — as the daily cash report), lab samples (not
-/// rejected or removed), imaging orders (not cancelled), operations, and
+/// rejected or removed) and ward lab requests (not cancelled), imaging orders (not cancelled), operations, and
 /// pharmacy sales. Plus "now": patients in hospital, rooms in use, and
 /// money still owed. Counts and sums only — no patient appears.
 Router managementRoutes(Database db) {
@@ -59,7 +59,15 @@ Router managementRoutes(Database db) {
         UNION ALL SELECT amount, received_at FROM deposits
         UNION ALL SELECT -amount, refunded_at FROM refunds
       ) WHERE ${dayOf('at')} >= ? GROUP BY m;''', value: 'COALESCE(SUM(a), 0)');
-    monthly('lab', "SELECT substr(day, 1, 7) AS m, {v} AS v FROM lab_reports WHERE deleted_at IS NULL AND COALESCE(status, '') != 'Rejected' AND day >= ? GROUP BY m;");
+    // Lab: the lab's own samples, plus the wards' requests (the tests a
+    // doctor orders together for one patient count as one request).
+    monthly('lab', '''
+      SELECT m, {v} AS v FROM (
+        SELECT substr(day, 1, 7) AS m FROM lab_reports WHERE deleted_at IS NULL AND COALESCE(status, '') != 'Rejected' AND day >= ?1
+        UNION ALL
+        SELECT ${loc('ordered_at')} AS m FROM lab_orders WHERE status != 'cancelled' AND ${dayOf('ordered_at')} >= ?1
+          GROUP BY pid, ordered_at
+      ) GROUP BY m;''');
     monthly('imaging', "SELECT ${loc('ordered_at')} AS m, {v} AS v FROM radiology_orders WHERE COALESCE(status, '') != 'cancelled' AND ${dayOf('ordered_at')} >= ? GROUP BY m;");
     monthly('operations', 'SELECT substr(op_day, 1, 7) AS m, {v} AS v FROM theatre_records WHERE op_day >= ? GROUP BY m;');
     monthly('pharmacySales', 'SELECT substr(day, 1, 7) AS m, {v} AS v FROM pharmacy_rx WHERE cancelled = 0 AND day >= ? GROUP BY m;', value: 'COALESCE(SUM(total), 0)');

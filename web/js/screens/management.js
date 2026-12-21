@@ -26,7 +26,7 @@ const MEASURES = [
   ['avgStayDays', 'Average stay (days)', 'متوسط الإقامة (يوم)', 'days'],
   ['invoiced', 'Invoiced', 'المفوتر', 'money'],
   ['collected', 'Collected (payments + deposits − refunds)', 'المحصّل (دفعات + أمانات − إرجاع)', 'money'],
-  ['lab', 'Lab samples', 'عينات المختبر', 'count'],
+  ['lab', 'Lab samples and ward requests', 'عينات وطلبات المختبر', 'count'],
   ['imaging', 'Imaging orders', 'طلبات الأشعة', 'count'],
   ['operations', 'Operations', 'العمليات', 'count'],
   ['prescriptions', 'Prescriptions', 'الوصفات', 'count'],

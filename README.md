@@ -23,6 +23,16 @@ The browser version has a new look: a split-screen sign-in, a new shell and side
 - **Tested on the real server:** admin, nurse and reception, in Arabic and English, through every department and page (45 for admin), with no errors.
 - **Preview without the hospital server:** `npm install && npm start` runs `server.js`, a **demo** server with made-up data, on port 3000, as AI Studio does. It is only for previewing the design. It is not part of the server package, and it must never be used in place of `hospital_server.exe`.
 
+## Version 1.35.1: 500-patient full-journey test
+
+Every department was run through a full patient journey for 500 patients on a mini-PC limit (2 CPU cores). The journeys covered registration, rooms, rounds, lab, X-ray, theatre, pharmacy, insurance, invoices, deposits, refunds with Admin approval, and discharge. There were 0 server errors and all 14 checks passed: every account adds up, no discharged patient owes money, and the audit chain is intact. See **LOAD_TEST.md**. Fixed:
+
+- **Management dashboard:** the lab count now includes ward lab requests, not only lab samples. Ward-only lab work had shown 0.
+- **Patient search:** an exact file number or phone number now comes first. Before, with many patients, the exact match could fall below the first page.
+- **"Back up now" no longer holds up saves.** The copy is taken in one consistent step, and the checks and encryption after it no longer make other devices wait. Under heavy use, saves had waited up to 4.4 s.
+- **Backup checksums run in the background.** Under heavy use they took up to a minute.
+- **For IT:** `backend/tool/journey500.mjs` runs the full journey. Use it only on a new, empty test database; it refuses otherwise.
+
 ## Version 1.35.0: browser and server only
 
 The project is the browser version, the hospital server and the Firebase backup/alerts add-on. Everything that was there only for the old Flutter apps is gone:

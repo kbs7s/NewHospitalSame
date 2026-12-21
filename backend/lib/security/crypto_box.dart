@@ -213,7 +213,29 @@ class CryptoBox {
   }
 
   /// SHA-256 of a file, hex, read in pieces.
-  static Future<String> sha256File(String path) async => (await sha256.bind(File(path).openRead()).first).toString();
+  ///
+  /// 1.35.1: on a background isolate. Read piece by piece on the main
+  /// isolate, each piece waited behind the devices' requests, and under
+  /// heavy use a backup's two checksums took up to a minute.
+  static Future<String> sha256File(String path) => Isolate.run(() => _sha256FileSync(path));
+
+  static String _sha256FileSync(String path) {
+    final out = _DigestHolder();
+    final sink = sha256.startChunkedConversion(out);
+    final f = File(path).openSync();
+    try {
+      final buf = Uint8List(1 << 20);
+      while (true) {
+        final n = f.readIntoSync(buf);
+        if (n <= 0) break;
+        sink.add(Uint8List.sublistView(buf, 0, n));
+      }
+    } finally {
+      f.closeSync();
+    }
+    sink.close();
+    return out.value!.toString();
+  }
 }
 
 class _MacSink {

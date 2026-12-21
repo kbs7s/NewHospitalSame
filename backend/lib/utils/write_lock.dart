@@ -18,7 +18,7 @@ import 'package:shelf/shelf.dart';
 /// before it to answer. Its body is read in full first, outside the
 /// queue, so a slow phone uploading a scan doesn't hold up the others.
 /// Sign-in and password changes stay outside (their slow part is the
-/// password hash, and they need no ordering).
+/// password hash, and they need no ordering), and so does "Back up now".
 Middleware serializeWrites({int maxBodyBytes = 25 * 1024 * 1024}) {
   Future<void> tail = Future.value();
   return (Handler inner) {
@@ -26,6 +26,11 @@ Middleware serializeWrites({int maxBodyBytes = 25 * 1024 * 1024}) {
       if (const {'GET', 'HEAD', 'OPTIONS'}.contains(request.method)) return inner(request);
       final path = request.url.path;
       if (path == 'api/login' || path.startsWith('api/users')) return inner(request);
+      // 1.35.0: a backup takes its copy in one step (VACUUM INTO, a
+      // consistent snapshot that nothing can interleave with), then
+      // checks, encrypts and verifies that copy for a few seconds. Saves
+      // need not wait for that part, as with the automatic backups.
+      if (path == 'api/backup/create') return inner(request);
 
       // The body first, outside the queue.
       final builder = BytesBuilder(copy: false);
