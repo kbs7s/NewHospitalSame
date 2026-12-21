@@ -79,7 +79,13 @@ jobs:
             Write-Host "Health: version $($h.version), database $($h.database)"
             $page = Invoke-WebRequest http://127.0.0.1:8099/ -UseBasicParsing
             if ($page.Content -notmatch 'js/app.js') { throw 'The browser version was not served' }
-            $tls = Invoke-RestMethod http://127.0.0.1:8099/api/tls
+            # On the first start the hospital certificate is made after
+            # the plain port already answers; give it time.
+            for ($i = 0; $i -lt 60; $i++) {
+              $tls = Invoke-RestMethod http://127.0.0.1:8099/api/tls
+              if ($tls.https) { break }
+              Start-Sleep -Seconds 1
+            }
             if (-not $tls.https) { throw 'Automatic HTTPS did not start' }
             Write-Host "HTTPS on $($tls.port), CA $($tls.caFingerprint.Substring(0, 20))..."
             $login = Invoke-RestMethod http://127.0.0.1:8099/api/login -Method Post -ContentType 'application/json' -Body '{"username":"admin","password":"admin123"}'
