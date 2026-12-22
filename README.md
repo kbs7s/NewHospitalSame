@@ -27,12 +27,12 @@ The browser version has a new look: a split-screen sign-in, a new shell and side
 
 - **Firebase Hosting:** the program's pages can also be published to Firebase Hosting, so staff open a fixed address (`https://PROJECT-ID.web.app`).
   - Patient data stays on the hospital server; the page works only on the hospital network.
-  - Publishing is a manual GitHub Action (**Firebase Hosting → Run workflow**). It uses its own key that can only publish pages, kept in GitHub secrets.
+  - Publish from a computer with Node.js: double-click **`deploy-firebase.cmd`**. It installs the Firebase tool once (a fixed version), asks for the project id, signs in with Google, and publishes `web/`.
   - The server refuses the page until Admin adds its address in the Security Center.
   - See **FIREBASE_SETUP.md, Part C**.
+- **Backups on Firebase:** the encrypted off-site copies (since 1.31.0) keep the data both in the hospital and on Firebase. See "Where the data is kept" in FIREBASE_SETUP.md.
 - **First run of a hosted copy:** it asks once for the server's secure address (`https://SERVER-IP:8443`).
 - **Server:** it answers the browser's local-network check (Private Network Access), but only for addresses Admin allowed.
-- **Errors** from such a page are reported to the server it signed in to.
 
 ## Version 1.36.0: medical admissions, full rooms, bed occupancy
 

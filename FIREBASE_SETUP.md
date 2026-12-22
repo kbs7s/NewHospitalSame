@@ -71,38 +71,43 @@ Staff can open PatientFlow from a fixed web address, such as `https://alnoor-hos
 
 **Before you start, know this:**
 - Whoever can publish to Firebase Hosting decides what code the staff run, and that code runs with the staff's sign-in on the hospital server.
-- So publishing is **never automatic**. It uses its own key that can only publish pages, and the address works only after Admin allows it on the server.
-- Protect the Google account and the GitHub account with two-step sign-in.
+- Publish only from a trusted computer, and the address works only after Admin allows it on the server.
+- Protect the hospital's Google account with two-step sign-in.
 
-1. **A key that can only publish pages** (Google Cloud console → IAM & Admin → Service accounts):
-   - Create `patientflow-hosting` with the single role **Firebase Hosting Admin**.
-   - Do not reuse the backup account.
-   - Keys → Add key → JSON. A file downloads.
-2. **Give the key to GitHub, not to anyone in chat** (the repository → Settings → Secrets and variables → Actions):
-   - *Secrets* → **New repository secret**, named `FIREBASE_HOSTING_KEY`. The value is the whole contents of the JSON file. Then delete the downloaded file.
-   - *Variables* → **New repository variable**, named `FIREBASE_PROJECT_ID`. The value is the project id, e.g. `alnoor-hospital`.
-3. **Publish:** Actions → **Firebase Hosting** → **Run workflow**.
-   - When it is green, the pages are at `https://PROJECT-ID.web.app`.
-   - Run it again after each new version.
-4. **Allow the address on the server:** Admin → **Security Center** → *Other allowed web addresses*.
+1. **On the computer you publish from (once):**
+   - Install **Node.js LTS** from <https://nodejs.org>.
+   - Download the project folder (the same version as the hospital server).
+2. **Publish:** double-click **`deploy-firebase.cmd`** in the project folder.
+   - The first time, it installs the Firebase tool (a fixed, tested version) and asks for the **Firebase project id**, e.g. `alnoor-hospital`. The id is kept in `.firebaserc` beside it.
+   - A browser opens to **sign in with the hospital's Google account**, once per computer.
+   - When it says *Published*, the pages are at `https://PROJECT-ID.web.app`.
+   - Run it again after each new version. `deploy-firebase.cmd --check` checks everything without signing in or publishing.
+   - In a terminal, the same is `npm install`, then `npm run firebase:login`, then `npm run firebase:deploy`.
+3. **Allow the address on the server:** Admin → **Security Center** → *Other allowed web addresses*.
    - Add `https://PROJECT-ID.web.app` and `https://PROJECT-ID.firebaseapp.com`, one per line.
    - Until then, the server refuses every request from those pages.
-5. **On each device:**
+4. **On each device:**
    1. Trust the hospital certificate once. Open `http://SERVER-IP:8080/secure.html` **from the server's address** (REMOTE_ACCESS.md).
    2. Open `https://PROJECT-ID.web.app`. The first time, it asks for the **server's secure address**, e.g. `https://192.168.1.10:8443`.
    3. If Chrome or Edge asks to **allow access to devices on the local network**, press **Allow**.
-6. **Alerts on this address:** a browser keeps alerts per address, so each person turns them on again on the new address (My security → Alerts on this device).
-
-**Publishing from a PC instead of GitHub:** install Node.js, then run these in the project folder:
-
-```
-npx firebase-tools@15.40.0 login
-npx firebase-tools@15.40.0 deploy --only hosting --project PROJECT-ID
-```
+5. **Alerts on this address:** a browser keeps alerts per address, so each person turns them on again on the new address (My security → Alerts on this device).
 
 **To stop it:**
 - Remove the two addresses from *Other allowed web addresses* in the Security Center. The server refuses those pages immediately.
 - Optionally, in the Firebase console → Hosting, choose **Disable**.
+
+## Where the data is kept (summary)
+
+| Copy | Where | When |
+|---|---|---|
+| **The live database** | the hospital server PC | always |
+| **Backups** | the server PC's backup folder, or the USB drive or network folder Admin chose (Admin → Backups) | automatically (every 24 hours by default), before risky changes, and with **Back up now** |
+| **Off-site copies** | Firebase Storage, encrypted (Parts A and B) | each new backup, as soon as it is made; retried every hour if the internet is down |
+
+- So the data is in the hospital **and** on Firebase.
+- Keep **Encrypt new backups** on (Admin → Security Center; on by default), because only encrypted backups are copied off-site.
+- Keep the exported keyring on a USB stick in the safe. Without it nobody, including the hospital, can open a cloud copy.
+- Scanned files and PDFs stay in the hospital backup folder; they are not sent to Firebase.
 
 ## Restoring from a cloud copy (server PC lost)
 

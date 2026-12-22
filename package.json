@@ -7,9 +7,15 @@
     "dev": "node server.js",
     "start": "node server.js",
     "build": "node scripts/check.mjs",
-    "lint": "node scripts/check.mjs"
+    "lint": "node scripts/check.mjs",
+    "firebase:check": "deploy-firebase.cmd --check",
+    "firebase:deploy": "firebase deploy --only hosting",
+    "firebase:login": "firebase login"
   },
   "dependencies": {
     "express": "^5.3.0"
+  },
+  "devDependencies": {
+    "firebase-tools": "15.40.0"
   }
 }

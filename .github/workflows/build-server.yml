@@ -94,6 +94,16 @@ jobs:
           } finally {
             Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
           }
+      - name: Check deploy-firebase.cmd (no sign-in, nothing published)
+        shell: cmd
+        run: |
+          set PF_PROJECT=Not_An_Id
+          call deploy-firebase.cmd --check && (echo A wrong project id was accepted & exit /b 1)
+          if exist .firebaserc (echo .firebaserc written for a wrong id & exit /b 1)
+          set PF_PROJECT=demo-patientflow
+          call deploy-firebase.cmd --check || exit /b 1
+          findstr /c:"demo-patientflow" .firebaserc || exit /b 1
+          del .firebaserc
       - uses: actions/upload-artifact@v4
         with:
           name: PatientFlow-Server-windows
