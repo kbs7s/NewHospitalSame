@@ -1,0 +1,46 @@
+# Publishes the browser version (web/) to Firebase Hosting.
+#
+# Runs only when someone presses "Run workflow" (Actions → Firebase
+# Hosting), never by itself: whoever can publish this copy decides what
+# code the staff run, so each release is a deliberate step.
+#
+# Needs, in GitHub → Settings → Secrets and variables → Actions:
+#   - secret   FIREBASE_HOSTING_KEY : the JSON key of a service account with
+#              only the "Firebase Hosting Admin" role (NOT the backup key);
+#   - variable FIREBASE_PROJECT_ID  : the Firebase project id.
+# See FIREBASE_SETUP.md, Part C. Patient data never goes to Firebase: the
+# page only talks to the hospital server on the hospital network.
+name: Firebase Hosting
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check the settings
+        env:
+          KEY: ${{ secrets.FIREBASE_HOSTING_KEY }}
+          PROJECT: ${{ vars.FIREBASE_PROJECT_ID }}
+        run: |
+          if [ -z "$KEY" ]; then echo "::error::Add the secret FIREBASE_HOSTING_KEY (FIREBASE_SETUP.md, Part C)"; exit 1; fi
+          if [ -z "$PROJECT" ]; then echo "::error::Add the variable FIREBASE_PROJECT_ID (FIREBASE_SETUP.md, Part C)"; exit 1; fi
+      - name: Deploy web/ to Firebase Hosting
+        env:
+          KEY: ${{ secrets.FIREBASE_HOSTING_KEY }}
+          PROJECT: ${{ vars.FIREBASE_PROJECT_ID }}
+        run: |
+          umask 077
+          printf '%s' "$KEY" > "$RUNNER_TEMP/hosting-key.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/hosting-key.json"
+          # A fixed, tested version (no automatic major updates).
+          npx --yes firebase-tools@15.40.0 deploy --only hosting --project "$PROJECT" --non-interactive
+          rm -f "$RUNNER_TEMP/hosting-key.json"

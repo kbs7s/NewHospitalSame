@@ -50,6 +50,7 @@ export function buildStrings(__t, isArabic) {
     get hidePassword() { return __t(`Hide password`, `إخفاء كلمة المرور`); },
     get signIn() { return __t(`Sign in`, `تسجيل الدخول`); },
     get signOut() { return __t(`Sign out`, `تسجيل الخروج`); },
+    get hostedServerHint() { return __t(`This copy of PatientFlow is not on the hospital server. Enter the server's secure address (shown on the server PC). This device must be on the hospital network and trust the hospital certificate.`, `هذه النسخة من البرنامج ليست على خادم المستشفى. أدخل العنوان الآمن للخادم (يظهر على جهاز الخادم). يجب أن يكون هذا الجهاز على شبكة المستشفى وأن يثق بشهادة المستشفى.`); },
     get changeServerAddress() { return __t(`Change server address`, `تغيير عنوان الخادم`); },
     get trustServerQ() { return __t(`Trust this server?`, `الوثوق بهذا الخادم؟`); },
     get trustServerBody() { return __t(       `The server uses the hospital's own security certificate. Check that this fingerprint matches the one shown on the server PC when it starts, then tap Trust. This is asked only once.`,       `يستخدم الخادم شهادة أمان خاصة بالمستشفى. تأكد أن هذه البصمة مطابقة للبصمة المعروضة على حاسوب الخادم عند تشغيله، ثم اضغط "وثوق". يُطلب هذا مرة واحدة فقط.`); },

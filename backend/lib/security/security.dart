@@ -356,6 +356,11 @@ class Security {
                 'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
                 'access-control-expose-headers': 'x-total-count, x-has-more, retry-after, content-disposition',
                 'access-control-max-age': '600',
+                // 1.37.0: Chrome asks before a public page (the copy on
+                // Firebase Hosting) calls a server on the hospital's
+                // network; only origins Admin allowed get a yes.
+                if (request.headers['access-control-request-private-network'] == 'true')
+                  'access-control-allow-private-network': 'true',
               }
             : <String, String>{'vary': 'Origin'};
         if (request.method == 'OPTIONS') return Response(ok ? 204 : 403, headers: cors);

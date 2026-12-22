@@ -27,6 +27,9 @@
     }
     status.append(b);
   } catch (e) {
-    status.textContent = 'تعذر الاتصال بالخادم / Cannot reach the server';
+    // 1.37.0: e.g. the copy on Firebase Hosting, which has no server
+    // behind it: the certificate comes from the hospital server itself.
+    status.textContent = 'تعذر الاتصال بالخادم. افتح هذه الصفحة من عنوان خادم المستشفى، مثل http://192.168.1.10:8080/secure.html'
+      + ' / Cannot reach the server. Open this page from the hospital server\'s address, e.g. http://192.168.1.10:8080/secure.html';
   }
 })();

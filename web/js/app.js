@@ -22,8 +22,10 @@ async function probeHealth() {
   try {
     const hInfo = await api.get('/api/health');
     demoInfo = hInfo && hInfo.demo ? hInfo : null;
+    return true;
   } catch {
     demoInfo = null;
+    return false;
   }
 }
 
@@ -71,7 +73,13 @@ async function boot() {
       openScreen('my-security', { onClose: () => { securityPageOpen = false; } });
     },
   });
-  await Promise.all([loadBranding(), probeHealth()]);
+  const [, reached] = await Promise.all([loadBranding(), probeHealth()]);
+  // 1.37.0: a copy of the program that is not served by the hospital
+  // server (Firebase Hosting) asks for the server's secure address once.
+  if (!reached && api.base === location.origin && !['localhost', '127.0.0.1'].includes(location.hostname)) {
+    await changeServer({ firstRun: true });
+    await Promise.all([loadBranding(), probeHealth()]);
+  }
   document.title = `${hospitalName()} · ${s.appName}`;
   if (api.token) {
     try {
@@ -223,15 +231,16 @@ function showLogin(message) {
   user.input.focus();
 }
 
-async function changeServer() {
-  const f = field(s.serverAddress || 'Server address', { value: api.base });
+async function changeServer({ firstRun = false } = {}) {
+  const f = field(s.serverAddress || 'Server address', { value: firstRun ? '' : api.base, placeholder: 'https://192.168.1.10:8443' });
   const ok = await dialog({
     title: s.changeServerAddress,
-    content: () => f,
+    content: () => h('div', firstRun ? h('p.muted', { style: { marginTop: 0 } }, s.hostedServerHint) : null, f),
     actions: (close) => [button(s.cancel, { kind: 'text', onClick: () => close(false) }), button(s.save, { onClick: () => close(true) })],
   });
   if (!ok) return;
   api.setServer(f.input.value);
+  if (firstRun) return;
   await Promise.all([loadBranding(), probeHealth()]);
   showLogin();
 }

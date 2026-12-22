@@ -1,6 +1,6 @@
 # Firebase setup — PatientFlow 1.31.0
 
-The hospital server and **all patient data stay in the hospital**, and they keep working with no internet. Firebase is an add-on for two things:
+The hospital server and **all patient data stay in the hospital**, and they keep working with no internet. Firebase is an add-on for two things (and, optionally, a web address for the program's pages: Part C):
 
 | | What goes to Google | What never goes |
 |---|---|---|
@@ -60,6 +60,49 @@ Open **Admin tools → Firebase**.
    - Each person then opens **My security → Alerts on this device → Turn on alerts** on their own browser.
    - Use **Send me a test alert** to check.
    - Browsers allow alerts **only over HTTPS** (or on the server PC itself as `localhost`). Install the certificate first (REMOTE_ACCESS.md).
+
+## Part C — the browser version on Firebase Hosting (optional, 1.37.0)
+
+Staff can open PatientFlow from a fixed web address, such as `https://alnoor-hospital.web.app`, instead of the server's number.
+
+- **Only the program's pages are on Firebase** (HTML, JavaScript, pictures). There are no patients, passwords or keys.
+- **All data still comes from the hospital server.** The page works only on a device that is **on the hospital network** and trusts the hospital certificate.
+- **The server's own address keeps working as before** (`https://SERVER-IP:8443`). The Firebase address is an extra way in.
+
+**Before you start, know this:**
+- Whoever can publish to Firebase Hosting decides what code the staff run, and that code runs with the staff's sign-in on the hospital server.
+- So publishing is **never automatic**. It uses its own key that can only publish pages, and the address works only after Admin allows it on the server.
+- Protect the Google account and the GitHub account with two-step sign-in.
+
+1. **A key that can only publish pages** (Google Cloud console → IAM & Admin → Service accounts):
+   - Create `patientflow-hosting` with the single role **Firebase Hosting Admin**.
+   - Do not reuse the backup account.
+   - Keys → Add key → JSON. A file downloads.
+2. **Give the key to GitHub, not to anyone in chat** (the repository → Settings → Secrets and variables → Actions):
+   - *Secrets* → **New repository secret**, named `FIREBASE_HOSTING_KEY`. The value is the whole contents of the JSON file. Then delete the downloaded file.
+   - *Variables* → **New repository variable**, named `FIREBASE_PROJECT_ID`. The value is the project id, e.g. `alnoor-hospital`.
+3. **Publish:** Actions → **Firebase Hosting** → **Run workflow**.
+   - When it is green, the pages are at `https://PROJECT-ID.web.app`.
+   - Run it again after each new version.
+4. **Allow the address on the server:** Admin → **Security Center** → *Other allowed web addresses*.
+   - Add `https://PROJECT-ID.web.app` and `https://PROJECT-ID.firebaseapp.com`, one per line.
+   - Until then, the server refuses every request from those pages.
+5. **On each device:**
+   1. Trust the hospital certificate once. Open `http://SERVER-IP:8080/secure.html` **from the server's address** (REMOTE_ACCESS.md).
+   2. Open `https://PROJECT-ID.web.app`. The first time, it asks for the **server's secure address**, e.g. `https://192.168.1.10:8443`.
+   3. If Chrome or Edge asks to **allow access to devices on the local network**, press **Allow**.
+6. **Alerts on this address:** a browser keeps alerts per address, so each person turns them on again on the new address (My security → Alerts on this device).
+
+**Publishing from a PC instead of GitHub:** install Node.js, then run these in the project folder:
+
+```
+npx firebase-tools@15.40.0 login
+npx firebase-tools@15.40.0 deploy --only hosting --project PROJECT-ID
+```
+
+**To stop it:**
+- Remove the two addresses from *Other allowed web addresses* in the Security Center. The server refuses those pages immediately.
+- Optionally, in the Firebase console → Hosting, choose **Disable**.
 
 ## Restoring from a cloud copy (server PC lost)
 

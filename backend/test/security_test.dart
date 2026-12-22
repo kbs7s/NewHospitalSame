@@ -358,6 +358,12 @@ void main() {
       expect((await s.j('PUT', '/api/security/settings', token: s.admin, body: {'allowedOrigins': ['https://desk.hospital.lan']})).$1, 200);
       final listed = await s.call('GET', '/api/me', token: s.admin, headers: {'origin': 'https://desk.hospital.lan'});
       expect(listed.headers['access-control-allow-origin'], 'https://desk.hospital.lan');
+      // 1.37.0: Chrome's private-network check is answered only for a listed origin.
+      final pna = {'access-control-request-private-network': 'true', 'access-control-request-method': 'POST'};
+      final hosted = await s.call('OPTIONS', '/api/patients', headers: {'origin': 'https://desk.hospital.lan', ...pna});
+      expect([hosted.statusCode, hosted.headers['access-control-allow-private-network']], [204, 'true']);
+      final other = await s.call('OPTIONS', '/api/patients', headers: {...evil, ...pna});
+      expect([other.statusCode, other.headers['access-control-allow-private-network']], [403, null]);
     });
 
     test('rate limits answer 429 with Retry-After', () async {

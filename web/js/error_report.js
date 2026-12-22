@@ -20,7 +20,7 @@ function report(message, stack) {
   if (seen.has(key)) return;
   seen.add(key);
   sent++;
-  fetch('/api/errors/report', {
+  fetch(`${api.base}/api/errors/report`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${api.token}`, 'X-App-Version': APP_VERSION, 'X-App-Platform': 'web' },
     body: JSON.stringify({

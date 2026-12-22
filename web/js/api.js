@@ -2,7 +2,7 @@
 import { store } from './store.js';
 import { errorText, isArabic } from './i18n.js';
 
-export const APP_VERSION = '1.36.0';
+export const APP_VERSION = '1.37.0';
 const TIMEOUT = 15000;
 
 export class ApiError extends Error {
@@ -71,7 +71,9 @@ export const api = {
 
   setServer(url) {
     let u = url.trim();
-    if (!/^https?:\/\//.test(u)) u = 'http://' + u;
+    // 1.37.0: a page opened over https (e.g. the copy on Firebase Hosting)
+    // can only call a secure server address.
+    if (!/^https?:\/\//.test(u)) u = (location.protocol === 'https:' ? 'https://' : 'http://') + u;
     u = u.replace(/\/+$/, '');
     this.base = u;
     store.set('server_url', u === location.origin ? null : u);

@@ -23,6 +23,17 @@ The browser version has a new look: a split-screen sign-in, a new shell and side
 - **Tested on the real server:** admin, nurse and reception, in Arabic and English, through every department and page (45 for admin), with no errors.
 - **Preview without the hospital server:** `npm install && npm start` runs `server.js`, a **demo** server with made-up data, on port 3000, as AI Studio does. It is only for previewing the design. It is not part of the server package, and it must never be used in place of `hospital_server.exe`.
 
+## Version 1.37.0: the browser version on Firebase Hosting (optional)
+
+- **Firebase Hosting:** the program's pages can also be published to Firebase Hosting, so staff open a fixed address (`https://PROJECT-ID.web.app`).
+  - Patient data stays on the hospital server; the page works only on the hospital network.
+  - Publishing is a manual GitHub Action (**Firebase Hosting → Run workflow**). It uses its own key that can only publish pages, kept in GitHub secrets.
+  - The server refuses the page until Admin adds its address in the Security Center.
+  - See **FIREBASE_SETUP.md, Part C**.
+- **First run of a hosted copy:** it asks once for the server's secure address (`https://SERVER-IP:8443`).
+- **Server:** it answers the browser's local-network check (Private Network Access), but only for addresses Admin allowed.
+- **Errors** from such a page are reported to the server it signed in to.
+
 ## Version 1.36.0: medical admissions, full rooms, bed occupancy
 
 The four points the 500-patient test raised:
