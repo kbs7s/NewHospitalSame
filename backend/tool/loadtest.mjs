@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 //
 // ONLY on an EMPTY TEST server — it creates users, rooms, prices, 500
 // patients and thousands of records. It refuses to run unless the server
-// still has the first-start admin password (admin / admin123).
+// still has the first-start admin password (maintenance / admin123).
 //
 //   hospital_server.exe --port 8810 --db test\hospital.db      (a new, empty file)
 //   node loadtest.mjs http://localhost:8810 300 result.json
@@ -57,13 +57,13 @@ const name = () => `${rnd(NAMES)} ${rnd(NAMES)} ${rnd(FAM)}`;
 async function login(u, p) { const r = await call('POST', '/api/login', { username: u, password: p }); return r.j?.token; }
 
 async function setup() {
-  let admin = await login('admin', 'admin123');
+  let admin = await login('maintenance', 'admin123');
   if (!admin) {
-    console.error('Refused: this server is not a new, empty test server (admin / admin123 does not sign in). Never run this on the hospital database.');
+    console.error('Refused: this server is not a new, empty test server (maintenance / admin123 does not sign in). Never run this on the hospital database.');
     process.exit(2);
   }
   await call('POST', '/api/users/me/password', { currentPassword: 'admin123', newPassword: 'admin-pass' }, admin);
-  admin = await login('admin', 'admin-pass');
+  admin = await login('maintenance', 'admin-pass');
   // 1.30.0: creating accounts needs the password again (step-up).
   await call('POST', '/api/security/step-up', { password: 'admin-pass' }, admin);
   const roles = { recep: 'Reception', nurse: 'Nurse', doc: 'Doctor', lab: 'Lab', pharm: 'Pharmacist', bill: 'Billing', theat: 'Theatre', writer: 'Writer', rad: 'Radiology' };
@@ -232,7 +232,7 @@ const t0 = Date.now();
 let ctx; let pids;
 if (process.env.REUSE) {
   // The database of an earlier run: sign the nine devices in again.
-  const tok = { admin: await login('admin', 'admin-pass') };
+  const tok = { admin: await login('maintenance', 'admin-pass') };
   for (const u of ['recep', 'nurse', 'doc', 'lab', 'pharm', 'bill', 'theat', 'writer', 'rad']) tok[u] = await login(u, `${u}-pass1`);
   if (Object.values(tok).some((t) => !t)) {
     console.error('Refused: REUSE only works on a database this script made itself (its test users did not sign in).');

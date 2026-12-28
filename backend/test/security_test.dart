@@ -6,6 +6,8 @@ import 'package:shelf/shelf.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
+import 'helpers.dart';
+
 import 'package:hospital_backend/app.dart';
 import 'package:hospital_backend/db.dart';
 import 'package:hospital_backend/security/audit_chain.dart';
@@ -44,6 +46,7 @@ class Srv {
     Passwords.iterations = 1000;
     final dir = await Directory.systemTemp.createTemp('pf_sec_');
     final appDb = AppDatabase.open(path: '${dir.path}/h.db');
+    ensureAdmin(appDb);
     final s = Srv._(appDb, buildHandler(appDb, SessionStore(appDb.db), logging: false, web: web), dir);
     s.sec.loginThrottle.step = Duration.zero;
     appDb.db.execute("UPDATE users SET password_hash = ?, must_change_password = 0 WHERE username = 'admin';",

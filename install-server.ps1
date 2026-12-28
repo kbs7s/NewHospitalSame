@@ -203,7 +203,7 @@ function Main {
 
   $existing = Join-Path $DataDir 'hospital.db'
   if (Test-Path $existing) { Write-Host "   Existing database kept: $existing" -ForegroundColor Green }
-  else { Write-Host "   No database yet in $DataDir - a new one (admin / admin123) is created on first start." }
+  else { Write-Host "   No database yet in $DataDir - a new one is created on first start with the maintenance account (maintenance / admin123)." }
 
   Step "Register scheduled task '$TaskName' (at startup, SYSTEM, auto-restart): $exeTarget $shownArgs" {
     $action = New-ScheduledTaskAction -Execute $exeTarget -Argument $argLine -WorkingDirectory $DataDir

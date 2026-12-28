@@ -26,7 +26,7 @@ Future<void> main(List<String> args) async {
   try {
     Passwords.iterations = 1000;
     final db = appDb.db;
-    db.execute("UPDATE users SET password_hash = ?, must_change_password = 0 WHERE username = 'admin';",
+    db.execute("UPDATE users SET password_hash = ?, must_change_password = 0 WHERE username = 'maintenance';",
         [Passwords.hash('pw')]);
 
     stdout.writeln('Seeding $discharged discharged + $active active patients…');
@@ -60,7 +60,7 @@ Future<void> main(List<String> args) async {
 
     final handler = buildHandler(appDb, SessionStore(db), logging: false);
     final login = await handler(Request('POST', Uri.parse('http://localhost/api/login'),
-        body: '{"username":"admin","password":"pw"}'));
+        body: '{"username":"maintenance","password":"pw"}'));
     final token = RegExp(r'"token":"([^"]+)"').firstMatch(await login.readAsString())!.group(1)!;
 
     Future<(int, double)> measure(List<String> paths, {int runs = 5}) async {

@@ -204,14 +204,14 @@ Router securityRoutes(Security sec) {
     if (u == null) return unauthorized();
     final all = r.url.queryParameters['all'] == '1';
     if (all && (u.role != 'Admin' || u.preview)) return forbidden();
-    return ok(sec.sessions.list(userId: all ? null : u.id, currentToken: bearerToken(r)));
+    return ok(sec.sessions.list(userId: all ? null : u.id, currentToken: bearerToken(r), hideMaintenance: !u.maintenance));
   });
 
   router.delete('/sessions/<id>', (Request r, String id) {
     final u = me(r);
     if (u == null) return unauthorized();
     final admin = u.role == 'Admin' && !u.preview;
-    final done = sec.sessions.revokeById(int.tryParse(id) ?? -1, userId: admin ? null : u.id);
+    final done = sec.sessions.revokeById(int.tryParse(id) ?? -1, userId: admin ? null : u.id, keepMaintenance: !u.maintenance);
     if (!done) return notFound('No such session', code: 'session_not_found');
     sec.audit(r, 'SESSION_REVOKED', target: 'session:$id');
     return ok({'ok': true});
@@ -302,7 +302,7 @@ Router securityRoutes(Security sec) {
     final denied = adminOnly(r);
     if (denied != null) return denied;
     final uid = int.tryParse(id) ?? -1;
-    final u = db.select('SELECT username FROM users WHERE id = ?;', [uid]).firstOrNull;
+    final u = db.select('SELECT username FROM users WHERE id = ?${me(r)!.maintenance ? '' : ' AND maintenance = 0'};', [uid]).firstOrNull;
     if (u == null) return notFound('User not found', code: 'user_not_found');
     db.execute('UPDATE users SET totp_enabled = 0, totp_secret = NULL, totp_last_step = NULL, totp_enabled_at = NULL WHERE id = ?;', [uid]);
     db.execute('DELETE FROM user_recovery_codes WHERE user_id = ?;', [uid]);

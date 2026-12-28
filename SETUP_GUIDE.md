@@ -24,7 +24,9 @@ To update the server, unzip the new version and run **Install.cmd** again (your 
 **Excel (CSV) files** are saved in the browser's **Downloads** folder.
 
 ## 3. First sign-in
-User `admin`, password `admin123`. You must choose a new password straight away. Then go to **Admin tools** and set:
+A new install has one account, the **maintenance account**: user `maintenance`, password `admin123`. You must choose a new password straight away. Keep this account for the IT person: it can do everything an Admin can, the other Admins cannot see or change it, and only it has **Admin tools → Maintenance** (server, database check, server log).
+
+Then create the hospital's **Admin** account: **Admin tools → Users → +**, role **Admin**. Sign in with it and go to **Admin tools** to set:
 - Hospital profile (name, logo, currency, and the footer printed on letters and documents: address, phone, email)
 - Users (the **Writer** role is for the hospital's official letters; it sees no medical or billing data)
 - Rooms
@@ -71,7 +73,9 @@ Access from outside the hospital: see **REMOTE_ACCESS.md**. Use a VPN and never 
 **ملفات Excel (CSV)** تُحفظ في مجلد **التنزيلات** في المتصفح.
 
 ## ٣. أول تسجيل دخول
-اسم المستخدم `admin` وكلمة المرور `admin123`، وسيُطلب منك اختيار كلمة مرور جديدة فوراً. ثم اضبط من **أدوات المدير**:
+التثبيت الجديد فيه حساب واحد هو **حساب الصيانة**: اسم المستخدم `maintenance` وكلمة المرور `admin123`، وسيُطلب منك اختيار كلمة مرور جديدة فوراً. احتفظ بهذا الحساب لمسؤول التقنية: يستطيع كل ما يستطيعه المدير، ولا يستطيع المدراء الآخرون رؤيته أو تغييره، وله وحده **أدوات المدير ← الصيانة** (الخادم، فحص قاعدة البيانات، سجل الخادم).
+
+بعدها أنشئ حساب **المدير** للمستشفى: **أدوات المدير ← المستخدمون ← +**، والدور **مدير**. سجّل الدخول به واضبط من **أدوات المدير**:
 - ملف المستشفى (الاسم والشعار والعملة، والتذييل الذي يُطبع على الكتب والمستندات: العنوان والهاتف والبريد)
 - المستخدمين (دور **الكاتب** مخصص للكتب الرسمية للمستشفى، ولا يرى أي بيانات طبية أو مالية)
 - الغرف

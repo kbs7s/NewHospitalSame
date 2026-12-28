@@ -478,6 +478,8 @@ class Security {
     ('POST', RegExp(r'^api/cloud/credentials$')),
     ('DELETE', RegExp(r'^api/cloud/credentials$')),
     ('PUT', RegExp(r'^api/cloud/settings$')),
+    // 1.38.0: the maintenance account.
+    ('POST', RegExp(r'^api/maintenance/(claim|transfer)$')),
   ];
 
   static bool needsStepUp(String method, String path) => _stepUpRules.any((r) => r.$1 == method && r.$2.hasMatch(path));

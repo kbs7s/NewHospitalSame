@@ -9,7 +9,7 @@ import fs from 'node:fs';
 // It keeps its own ledger of what it did, then checks the server's
 // lists, counters, reports and money against it.
 //
-// ONLY on an EMPTY TEST server: it refuses to run unless admin/admin123
+// ONLY on an EMPTY TEST server: it refuses to run unless maintenance/admin123
 // still signs in (a new database).
 //
 //   hospital_server --port 8820 --db test/hospital.db
@@ -53,10 +53,10 @@ const OPS = ['استئصال المرارة', 'ولادة قيصرية', 'كسر
 async function login(u, p) { return (await call('POST', '/api/login', { username: u, password: p })).j?.token; }
 
 async function setup() {
-  let admin = await login('admin', 'admin123');
-  if (!admin) { console.error('Refused: not a new, empty test server (admin / admin123 does not sign in).'); process.exit(2); }
+  let admin = await login('maintenance', 'admin123');
+  if (!admin) { console.error('Refused: not a new, empty test server (maintenance / admin123 does not sign in).'); process.exit(2); }
   await call('POST', '/api/users/me/password', { currentPassword: 'admin123', newPassword: 'admin-pass' }, admin);
-  admin = await login('admin', 'admin-pass');
+  admin = await login('maintenance', 'admin-pass');
   await call('POST', '/api/security/step-up', { password: 'admin-pass' }, admin);
   // Everything runs from this one PC, many times faster than people work:
   // the per-account and per-address limits are raised for the test only

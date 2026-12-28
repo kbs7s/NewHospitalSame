@@ -89,6 +89,7 @@ Messages you may see:
 
 ## Admin locked out
 
+- **The hospital Admin forgot their password:** the maintenance account (1.38.0) can reset it in Admin tools → Users, like any Admin.
 - **Lost phone (2FA):** use one of the printed recovery codes. Another Admin can reset two-step sign-in: Security Center → Lost phone.
 - **Every Admin lost their 2FA phone and codes:** restore access on the server PC itself. Stop the server and, with the database tool, clear `totp_enabled` for one Admin (an IT person, with the log written down). There is deliberately no remote back door.
 - **Too many wrong passwords:** the lock lasts 15 minutes and then ends by itself. Accounts are never locked for good.

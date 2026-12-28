@@ -23,6 +23,14 @@ The browser version has a new look: a split-screen sign-in, a new shell and side
 - **Tested on the real server:** admin, nurse and reception, in Arabic and English, through every department and page (45 for admin), with no errors.
 - **Preview without the hospital server:** `npm install && npm start` runs `server.js`, a **demo** server with made-up data, on port 3000, as AI Studio does. It is only for previewing the design. It is not part of the server package, and it must never be used in place of `hospital_server.exe`.
 
+## Version 1.38.0: the maintenance account
+
+- **A new install starts with one account: `maintenance` / `admin123`** (a new password is asked for at once). It is for the IT person. It then creates the hospital's Admin account in **Admin tools → Users**.
+- The maintenance account is an Admin: it sees and changes everything. The other Admins **cannot see it** in Users, role pages or Signed-in devices, and cannot change its password or role, disable it, sign it out, reset its two-step sign-in or delete it.
+- **Admin tools → Maintenance**, for the maintenance account only: server version, uptime, system and memory, database and log folders, sizes and tables, the newest lines of the server log, a database check (read only) and Optimize. It can hand the maintenance account to another Admin.
+- What it does is still written to the security log, like every account.
+- **An existing database** keeps its accounts. It has no maintenance account until an Admin opens **Admin tools → Maintenance** and makes their own account the maintenance account (once; step-up password asked).
+
 ## Version 1.37.0: the browser version on Firebase Hosting (optional)
 
 - **Firebase Hosting:** the program's pages can also be published to Firebase Hosting, so staff open a fixed address (`https://PROJECT-ID.web.app`).

@@ -54,6 +54,19 @@ export function render(el, ctx) {
 // ---------------------------------------------------------------- the hub
 function hub(el, ctx) {
   const go = (name, params = {}) => () => ctx.openScreen(name, params);
+  // 1.38.0: an older database has no maintenance account; then the
+  // Maintenance page is offered to the Admins, so one of them can take it.
+  const u = state.user;
+  if (u?.role === 'Admin' && !u.maintenance && state.maintenanceChecked !== u.id) {
+    state.maintenanceChecked = u.id;
+    state.maintenanceFree = false;
+    api.get('/api/maintenance/status').then((st) => {
+      if (st.exists || state.user?.id !== u.id) return;
+      state.maintenanceFree = true;
+      el.replaceChildren();
+      hub(el, ctx);
+    }).catch(() => {});
+  }
   const T = (ic, title, hint, open) => ({ ic, title, hint, open });
   const groups = [
     [s.adminGroupPeople, [
@@ -116,7 +129,12 @@ function hub(el, ctx) {
       T('print_outlined', s.printingAndPdfs, s.printingAndPdfsHint, go('admin-printing')),
       T('auto_delete_outlined', s.dataKept, s.dataKeptToolHint, go('retention')),
       T('bug_report_outlined', s.errorLog, s.errorLogHint, go('error-log')),
-    ]],
+      // 1.38.0: the maintenance account's own page (an older database: any
+      // Admin sees it, to make their account the maintenance account).
+      state.user?.maintenance || (state.maintenanceFree && state.maintenanceChecked === state.user?.id)
+        ? T('construction_rounded', isArabic() ? 'الصيانة' : 'Maintenance', isArabic() ? 'الخادم وقاعدة البيانات وسجل الخادم؛ لحساب الصيانة فقط' : 'Server, database and server log; for the maintenance account only', go('maintenance'))
+        : null,
+    ].filter(Boolean)],
   ];
   const body = adminPage(el, ctx, s.adminTools, { maxWidth: 900 });
   body.style.padding = '20px';
@@ -170,7 +188,8 @@ function users(el, ctx) {
       const me = state.user?.id === u.id;
       return tile({
         color: colorOf(u.role), lead: (u.username || '?').slice(0, 1).toUpperCase(),
-        title: h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '8px' } }, u.username, me ? statusBadge(s.you, 'neutral', { dense: true }) : null),
+        title: h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '8px' } }, u.username, me ? statusBadge(s.you, 'neutral', { dense: true }) : null,
+          u.maintenance ? statusBadge(isArabic() ? 'الصيانة' : 'Maintenance', 'warning', { dense: true }) : null),
         subtitle: statusBadge(s.roleLabel(u.role), u.role === 'Doctor' ? 'surgery' : u.role === 'Billing' ? 'success' : u.role === 'Reception' ? 'warning' : ['Nurse', 'Lab'].includes(u.role) ? 'floor' : ['Admin', 'Writer'].includes(u.role) ? 'brand' : 'neutral', { dense: true }),
         trailing: [iconButton('edit_outlined', { title: s.edit, onClick: () => editor(u) }), me ? null : iconButton('delete_outline_rounded', { title: s.delete, onClick: () => remove(u) })],
       });

@@ -9,12 +9,17 @@ class AppUser {
   /// An Admin looking at the app as [role] (1.12.0): read only.
   final bool preview;
 
+  /// 1.38.0: the maintenance account. An Admin that the other Admins
+  /// cannot see, change or sign out, with its own maintenance page.
+  final bool maintenance;
+
   AppUser({
     required this.id,
     required this.username,
     required this.role,
     this.mustChangePassword = false,
     this.preview = false,
+    this.maintenance = false,
   });
 
   factory AppUser.fromRow(Map<String, dynamic> row) => AppUser(
@@ -22,6 +27,7 @@ class AppUser {
         username: row['username'] as String,
         role: row['role'] as String,
         mustChangePassword: (row['must_change_password'] as int? ?? 0) == 1,
+        maintenance: row.containsKey('maintenance') && row['maintenance'] == 1,
       );
 
   Map<String, dynamic> toJson() => {
@@ -30,5 +36,6 @@ class AppUser {
         'role': role,
         'mustChangePassword': mustChangePassword,
         if (preview) 'preview': true,
+        if (maintenance) 'maintenance': true,
       };
 }

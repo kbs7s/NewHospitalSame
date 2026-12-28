@@ -8,6 +8,14 @@ import 'package:hospital_backend/db.dart';
 import 'package:hospital_backend/utils/passwords.dart';
 import 'package:hospital_backend/utils/sessions.dart';
 
+/// 1.38.0: a new database file starts with only the maintenance
+/// account; the older tests sign in as an ordinary Admin "admin".
+void ensureAdmin(AppDatabase appDb) {
+  if (appDb.db.select("SELECT 1 FROM users WHERE username = 'admin';").isNotEmpty) return;
+  appDb.db.execute("INSERT INTO users (username, password_hash, role, must_change_password) VALUES ('admin', ?, 'Admin', 1);",
+      [Passwords.hash(AppDatabase.defaultAdminPassword)]);
+}
+
 /// A fresh in-memory server for one test, with an Admin already signed
 /// in ([admin]). Shared by the newer test files.
 class TestServer {

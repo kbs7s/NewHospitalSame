@@ -53,6 +53,7 @@ import 'security/audit_chain.dart';
 import 'routes/security_routes.dart';
 import 'routes/cloud_routes.dart';
 import 'routes/management_routes.dart';
+import 'routes/maintenance_routes.dart';
 import 'cloud/cloud_service.dart';
 import 'utils/notify.dart' show onNotified;
 
@@ -111,6 +112,7 @@ Handler buildHandler(AppDatabase appDb, SessionStore sessions, {bool logging = t
           }))
     ..mount('/api', authRoutes(security).call)
     ..mount('/api/security', securityRoutes(security).call)
+    ..mount('/api/maintenance', maintenanceRoutes(security).call)
     ..mount('/api', cloudRoutes(cloud).call)
     ..mount('/api', managementRoutes(appDb.db).call)
     ..mount('/api/patients', patientRoutes(appDb).call)

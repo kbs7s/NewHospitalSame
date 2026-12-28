@@ -200,7 +200,8 @@ Router adminRoutes(Database db, SessionStore sessions) {
         SELECT u.id, u.username, u.must_change_password, u.disabled,
           (SELECT MAX(COALESCE(s.last_ping, s.last_seen)) FROM sessions s WHERE s.user_id = u.id AND s.preview_role IS NULL) AS last_seen,
           (SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.preview_role IS NULL) AS sessions
-        FROM users u WHERE u.role = ? ORDER BY u.username COLLATE NOCASE;
+        FROM users u WHERE u.role = ?${userOf(request)!.maintenance ? '' : ' AND u.maintenance = 0'}
+        ORDER BY u.username COLLATE NOCASE;
       ''', [role]))
         {
           'id': u['id'],
@@ -263,12 +264,15 @@ Router adminRoutes(Database db, SessionStore sessions) {
     return Response.ok(jsonEncode(accessFor(db, role)), headers: _json);
   });
 
-  Row? userRow(String id) => db.select('SELECT id, username, role FROM users WHERE id = ?;', [int.tryParse(id) ?? -1]).firstOrNull;
+  // 1.38.0: the other Admins cannot see the maintenance account.
+  Row? userRow(String id, AppUser caller) => db.select(
+      'SELECT id, username, role FROM users WHERE id = ?${caller.maintenance ? '' : ' AND maintenance = 0'};',
+      [int.tryParse(id) ?? -1]).firstOrNull;
 
   router.post('/admin/users/<id>/disable', (Request request, String id) async {
     final denied = adminOnly(request);
     if (denied != null) return denied;
-    final u = userRow(id);
+    final u = userRow(id, userOf(request)!);
     if (u == null) return notFound('User not found', code: 'user_not_found');
     final raw = await request.readAsString();
     final off = raw.trim().isEmpty ? true : ((jsonDecode(raw) as Map)['disabled'] != false);
@@ -286,7 +290,7 @@ Router adminRoutes(Database db, SessionStore sessions) {
   router.post('/admin/users/<id>/signout', (Request request, String id) {
     final denied = adminOnly(request);
     if (denied != null) return denied;
-    final u = userRow(id);
+    final u = userRow(id, userOf(request)!);
     if (u == null) return notFound('User not found', code: 'user_not_found');
     final n = count('SELECT COUNT(*) FROM sessions WHERE user_id = ? AND preview_role IS NULL;', [u['id']]);
     // Your own account: every other device, not this one.

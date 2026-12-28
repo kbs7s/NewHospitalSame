@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:shelf/shelf.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
+
+import 'helpers.dart';
 import 'idem.dart';
 
 import 'package:hospital_backend/app.dart';
@@ -55,6 +57,7 @@ void main() {
   setUp(() async {
     dir = await Directory.systemTemp.createTemp('hospital_restore_');
     appDb = AppDatabase.open(path: '${dir.path}/live.db', backupDir: '${dir.path}/backups');
+    ensureAdmin(appDb);
     appDb.putSetting('sec_passwordMinLength', '1');
     sessions = SessionStore(appDb.db);
     handler = buildHandler(appDb, sessions, logging: false);

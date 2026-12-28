@@ -116,7 +116,7 @@ class SessionStore {
   SessionInfo? lookup(String token, {bool touch = true}) {
     final key = hashToken(token);
     final rows = db.select('''
-      SELECT s.rowid AS sid, u.id, u.username, u.role, u.must_change_password, s.preview_role,
+      SELECT s.rowid AS sid, u.id, u.username, u.role, u.must_change_password, u.maintenance, s.preview_role,
         s.step_up_at, s.break_glass_until, s.break_glass_reason, s.created_at,
         s.last_seen < datetime('now', '-30 seconds') AS seen_old,
         COALESCE(s.last_ping, '') < datetime('now', '-30 seconds') AS ping_old
@@ -166,8 +166,10 @@ class SessionStore {
 
   /// Signs out one device by its session number. [userId] limits it to
   /// that user's own sessions. Returns whether one was removed.
-  bool revokeById(int sessionId, {int? userId}) {
-    db.execute('DELETE FROM sessions WHERE rowid = ?${userId == null ? '' : ' AND user_id = ?'};',
+  bool revokeById(int sessionId, {int? userId, bool keepMaintenance = false}) {
+    db.execute(
+        'DELETE FROM sessions WHERE rowid = ?${userId == null ? '' : ' AND user_id = ?'}'
+        '${keepMaintenance ? ' AND user_id NOT IN (SELECT id FROM users WHERE maintenance = 1)' : ''};',
         [sessionId, if (userId != null) userId]);
     return db.updatedRows > 0;
   }
@@ -179,7 +181,9 @@ class SessionStore {
   }
 
   /// Active sessions (devices), newest first; [userId] = one user's.
-  List<Map<String, Object?>> list({int? userId, String? currentToken}) {
+  /// [hideMaintenance]: leave out the maintenance account's devices
+  /// (1.38.0: the other Admins don't see it).
+  List<Map<String, Object?>> list({int? userId, String? currentToken, bool hideMaintenance = false}) {
     final cur = currentToken == null ? null : hashToken(currentToken);
     return [
       for (final r in db.select('''
@@ -187,6 +191,7 @@ class SessionStore {
           COALESCE(s.last_ping, s.last_seen) AS last_seen, s.break_glass_until
         FROM sessions s JOIN users u ON u.id = s.user_id
         WHERE s.last_seen >= datetime('now', ?) AND s.created_at >= datetime('now', ?) ${userId == null ? '' : 'AND s.user_id = ?'}
+          ${hideMaintenance ? 'AND COALESCE(u.maintenance, 0) = 0' : ''}
         ORDER BY COALESCE(s.last_ping, s.last_seen) DESC;
       ''', [_cutoff, _absCutoff, if (userId != null) userId]))
         {

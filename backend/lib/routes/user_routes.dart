@@ -23,6 +23,12 @@ Router userRoutes(Database db, SessionStore sessions) {
     return rows.isEmpty ? null : rows.first['role'] as String;
   }
 
+  // 1.38.0: the maintenance account is invisible to the other Admins:
+  // to them it does not exist (404), so they cannot change or delete it.
+  bool hiddenFrom(AppUser caller, String id) =>
+      !caller.maintenance &&
+      db.select('SELECT 1 FROM users WHERE id = ? AND maintenance = 1;', [int.tryParse(id) ?? -1]).isNotEmpty;
+
   // GET /api/users  (Admin only)
   router.get('/', (Request request) {
     final user = request.context['user'] as AppUser?;
@@ -30,7 +36,8 @@ Router userRoutes(Database db, SessionStore sessions) {
     if (user.role != 'Admin') return forbidden();
 
     final rows = db.select(
-        'SELECT id, username, role, must_change_password FROM users ORDER BY username;');
+        'SELECT id, username, role, must_change_password, maintenance FROM users'
+        '${user.maintenance ? '' : ' WHERE maintenance = 0'} ORDER BY username;');
     final users = rows.map((r) => AppUser.fromRow(r).toJson()).toList();
     return Response.ok(jsonEncode(users), headers: _json);
   });
@@ -112,13 +119,17 @@ Router userRoutes(Database db, SessionStore sessions) {
     if (user.role != 'Admin') return forbidden();
 
     final currentRole = roleOf(id);
-    if (currentRole == null) return notFound('User not found', code: 'user_not_found');
+    if (currentRole == null || hiddenFrom(user, id)) return notFound('User not found', code: 'user_not_found');
 
     final body = jsonDecode(await request.readAsString()) as Map;
     final newRole = body['role'] as String?;
     if (newRole != null) {
       if (!validRoles.contains(newRole)) {
         return badRequest('Role must be one of: ${validRoles.join(', ')}', code: 'invalid_role');
+      }
+      if (newRole != 'Admin' &&
+          db.select('SELECT 1 FROM users WHERE id = ? AND maintenance = 1;', [int.tryParse(id) ?? -1]).isNotEmpty) {
+        return badRequest('The maintenance account stays an Admin', code: 'maintenance_is_admin');
       }
       if (currentRole == 'Admin' && newRole != 'Admin' && adminCount() <= 1) {
         return badRequest('Cannot remove the last Admin account', code: 'last_admin');
@@ -148,7 +159,7 @@ Router userRoutes(Database db, SessionStore sessions) {
     if (user.role != 'Admin') return forbidden();
 
     final role = roleOf(id);
-    if (role == null) return notFound('User not found', code: 'user_not_found');
+    if (role == null || hiddenFrom(user, id)) return notFound('User not found', code: 'user_not_found');
     if ('${user.id}' == id) return badRequest('You cannot delete your own account', code: 'cannot_delete_self');
     if (role == 'Admin' && adminCount() <= 1) {
       return badRequest('Cannot delete the last Admin account', code: 'last_admin');

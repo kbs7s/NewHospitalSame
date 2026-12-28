@@ -20,6 +20,9 @@ class ServerLog {
     return _file!.dir.absolute.path;
   }
 
+  /// The log folder, or null when logging only to the console.
+  static Directory? get dir => _file?.dir;
+
   static void close() {
     _file?.close();
     _file = null;

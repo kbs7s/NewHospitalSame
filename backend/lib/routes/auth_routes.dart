@@ -103,7 +103,7 @@ Router authRoutes(Security sec) {
 
   Response signedIn(Request request, int id) {
     final user = AppUser.fromRow(db.select(
-        'SELECT id, username, role, must_change_password FROM users WHERE id = ?;',
+        'SELECT id, username, role, must_change_password, maintenance FROM users WHERE id = ?;',
         [id]).first);
     final token = sessions.createSession(user, ip: clientIp(request), userAgent: request.headers['user-agent']);
     sec.audit(request, 'LOGIN_SUCCESS', actor: user.username);

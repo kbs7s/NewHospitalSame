@@ -1613,7 +1613,8 @@ class AppDatabase {
         role TEXT NOT NULL CHECK (role IN (${roles.map((r) => "'$r'").join(', ')})),
         must_change_password INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL DEFAULT (datetime('now')),
-        disabled INTEGER NOT NULL DEFAULT 0
+        disabled INTEGER NOT NULL DEFAULT 0,
+        maintenance INTEGER NOT NULL DEFAULT 0
       );
     ''';
 
@@ -1627,12 +1628,14 @@ class AppDatabase {
         .first['sql'] as String;
     if (roles.every((r) => sql.contains("'$r'"))) {
       _addUsersDisabled();
+      _addUsersMaintenance();
       return;
     }
     // 1.12.0: accounts can be disabled; older tables have no such column.
     final cols = [
       'id', 'username', 'password_hash', 'role', 'must_change_password', 'created_at',
       if (db.select('PRAGMA table_info(users);').any((c) => c['name'] == 'disabled')) 'disabled',
+      if (db.select('PRAGMA table_info(users);').any((c) => c['name'] == 'maintenance')) 'maintenance',
     ].join(', ');
     db.execute('BEGIN;');
     try {
@@ -1642,10 +1645,17 @@ class AppDatabase {
       db.execute('DROP TABLE users;');
       db.execute('ALTER TABLE users_new RENAME TO users;');
       db.execute('COMMIT;');
+      _addUsersMaintenance();
     } catch (_) {
       db.execute('ROLLBACK;');
       rethrow;
     }
+  }
+
+  /// 1.38.0: the maintenance account's mark (see AppUser.maintenance).
+  void _addUsersMaintenance() {
+    if (db.select('PRAGMA table_info(users);').any((c) => c['name'] == 'maintenance')) return;
+    db.execute('ALTER TABLE users ADD COLUMN maintenance INTEGER NOT NULL DEFAULT 0;');
   }
 
   void _addUsersDisabled() {
@@ -2333,21 +2343,33 @@ class AppDatabase {
     }
   }
 
-  /// If there are no users yet (fresh install), create a default
-  /// admin account so the hospital can log in for the first time.
+  /// If there are no users yet (fresh install), create the maintenance
+  /// account (1.38.0) so the first sign-in is possible. It then creates
+  /// the hospital's Admin account from Admin tools → Users.
   void _seedDefaultAdmin() {
     final result = db.select('SELECT COUNT(*) as c FROM users;');
     final count = result.first['c'] as int;
     if (count == 0) {
       final hash = Passwords.hash(defaultAdminPassword);
       db.execute(
-        'INSERT INTO users (username, password_hash, role, must_change_password) VALUES (?, ?, ?, 1);',
-        ['admin', hash, 'Admin'],
+        'INSERT INTO users (username, password_hash, role, must_change_password, maintenance) VALUES (?, ?, ?, 1, 1);',
+        [maintenanceUsername, hash, 'Admin'],
       );
+      // Test databases (in memory) also get the "admin" account the
+      // tests have always signed in with. Never on a real database.
+      if (path == ':memory:') {
+        db.execute(
+          'INSERT INTO users (username, password_hash, role, must_change_password) VALUES (?, ?, ?, 1);',
+          ['admin', hash, 'Admin'],
+        );
+      }
       stdout.writeln(
-          '[setup] No users found — created default admin account: username="admin" password="$defaultAdminPassword". You will be asked to change it at first sign-in.');
+          '[setup] No users found — created the maintenance account: username="$maintenanceUsername" password="$defaultAdminPassword". You will be asked to change it at first sign-in; then create the hospital Admin account in Admin tools → Users.');
     }
   }
+
+  /// The first account of a new install (1.38.0).
+  static const maintenanceUsername = 'maintenance';
 
   /// Appends one row to the patient's movement history. Call this
   /// from route handlers whenever a patient's state meaningfully

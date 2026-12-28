@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:shelf/shelf.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
+
+import 'helpers.dart';
 import 'idem.dart';
 
 import 'package:hospital_backend/app.dart';
@@ -63,6 +65,10 @@ void main() {
 
   setUp(() {
     appDb = AppDatabase.open(path: ':memory:');
+    // 1.38.0: these tests predate the maintenance account and check the
+    // last-Admin rules with "admin" as the only Admin
+    // (v138_maintenance_test.dart covers the maintenance account).
+    appDb.db.execute("DELETE FROM users WHERE username = 'maintenance';");
     appDb.putSetting('sec_passwordMinLength', '1');
     sessions = SessionStore(appDb.db);
     handler = buildHandler(appDb, sessions, logging: false);
@@ -503,6 +509,7 @@ void main() {
     old.close();
 
     final db = AppDatabase.open(path: path);
+    ensureAdmin(db);
     final row = db.db.select('SELECT created_at FROM patients WHERE pid = ?;', ['OLD1']).first;
     expect(row['created_at'], isNotNull);
 

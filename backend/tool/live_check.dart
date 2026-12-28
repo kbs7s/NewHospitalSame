@@ -267,15 +267,15 @@ Future<void> main(List<String> args) async {
   final started = DateTime.now();
 
   // ---------------------------------------------------------- 1. Admin
-  var r = await req(null, 'POST', '/api/login', body: {'username': 'admin', 'password': demoPw}, quiet: true);
+  var r = await req(null, 'POST', '/api/login', body: {'username': 'maintenance', 'password': demoPw}, quiet: true);
   String admin;
   if (r.code == 200) {
     admin = r.m['token'] as String;
   } else {
-    admin = await login('admin', args.length > 2 ? args[2] : 'admin123');
+    admin = await login('maintenance', args.length > 2 ? args[2] : 'admin123');
     await req(admin, 'POST', '/api/users/me/password',
         body: {'currentPassword': args.length > 2 ? args[2] : 'admin123', 'newPassword': demoPw}, step: 'admin new password');
-    admin = await login('admin', demoPw);
+    admin = await login('maintenance', demoPw);
   }
   staff.t['admin'] = admin;
   final existing = await req(admin, 'GET', '/api/patients');
