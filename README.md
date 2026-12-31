@@ -23,6 +23,10 @@ The browser version has a new look: a split-screen sign-in, a new shell and side
 - **Tested on the real server:** admin, nurse and reception, in Arabic and English, through every department and page (45 for admin), with no errors.
 - **Preview without the hospital server:** `npm install && npm start` runs `server.js`, a **demo** server with made-up data, on port 3000, as AI Studio does. It is only for previewing the design. It is not part of the server package, and it must never be used in place of `hospital_server.exe`.
 
+## Version 1.38.1: "HTTP 404" at sign-in
+
+- When the sign-in goes to an address that is not the hospital server (for example the copy on Firebase with no server address set, or after pressing Cancel), the page now says so and opens **Change server address**, instead of only "HTTP 404".
+
 ## Version 1.38.0: the maintenance account
 
 - **A new install starts with one account: `maintenance` / `admin123`** (a new password is asked for at once). It is for the IT person. It then creates the hospital's Admin account in **Admin tools → Users**.

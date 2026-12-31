@@ -178,8 +178,13 @@ function showLogin(message) {
       await loadAccess();
       showShell();
     } catch (ex) {
-      err.lastChild.textContent = ex.message;
+      // 1.38.1: a 404 (or no JSON answer) means this address is not the
+      // hospital server, e.g. the copy on Firebase with no server address
+      // set: say so and ask for the address instead of "HTTP 404".
+      const notServer = ex.status === 404 || (ex.status && !ex.code);
+      err.lastChild.textContent = notServer ? s.notTheServer(api.base) : ex.message;
       err.hidden = false;
+      if (notServer) changeServer({ firstRun: api.base === location.origin, again: true });
     } finally {
       busy = false;
       submit.disabled = false;
@@ -231,7 +236,7 @@ function showLogin(message) {
   user.input.focus();
 }
 
-async function changeServer({ firstRun = false } = {}) {
+async function changeServer({ firstRun = false, again = false } = {}) {
   const f = field(s.serverAddress || 'Server address', { value: firstRun ? '' : api.base, placeholder: 'https://192.168.1.10:8443' });
   const ok = await dialog({
     title: s.changeServerAddress,
@@ -240,7 +245,7 @@ async function changeServer({ firstRun = false } = {}) {
   });
   if (!ok) return;
   api.setServer(f.input.value);
-  if (firstRun) return;
+  if (firstRun && !again) return;
   await Promise.all([loadBranding(), probeHealth()]);
   showLogin();
 }
