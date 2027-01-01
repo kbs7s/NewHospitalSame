@@ -16,6 +16,6 @@
     "express": "^5.3.0"
   },
   "devDependencies": {
-    "firebase-tools": "15.40.0"
+    "firebase-tools": "16.0.1"
   }
 }
